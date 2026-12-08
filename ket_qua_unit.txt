@@ -1,0 +1,24 @@
+Redactor
+  PASS che email + SĐT
+  PASS che khóa bí mật
+  PASS không che mã công tơ / kỳ
+  PASS cắt độ dài
+Toolbox
+  PASS hiểu kỳ dạng YYYY-MM
+  PASS hiểu kỳ dạng M/YYYY
+  PASS kỳ không tồn tại → báo thiếu dữ liệu, không bịa
+  PASS tham số sai kiểu bị từ chối an toàn
+  PASS present_visual không thực thi như công cụ dữ liệu
+  PASS ky_thuat: khai báo + thực thi đều chặn compare_consumption,list_baselines
+  PASS ke_toan: khai báo + thực thi đều chặn compare_consumption,list_baselines,list_work_tasks
+  PASS vai trò lạ: không có công cụ dữ liệu nào
+  PASS kết quả công cụ không có trường họ tên/email/SĐT/id nhân sự
+Runtime
+  PASS KPI: giữ số có trong dữ liệu, bỏ số bịa
+  PASS văn bản: phát hiện số không khớp dữ liệu
+  PASS giới hạn số bước: vòng cuối tắt công cụ
+  PASS cắt kết quả công cụ quá lớn (giới hạn token)
+  PASS model trả rỗng → thông báo rõ, không bịa
+  PASS câu hỏi rỗng bị từ chối
+
+KẾT QUẢ: 19 PASS, 0 FAIL

@@ -6,6 +6,10 @@ $isLatest = isset($tariff['versions'][0]) && (int) $tariff['versions'][0]['id'] 
 $breadcrumbs = [[t('menu.groups.pricing'), null], [t('menu.tariffs'), '/tariffs'], ['#' . $tariff['id'], null]];
 require BASE_PATH . '/resources/views/partials/breadcrumb.php';
 ?>
+<?php
+$detailBackHref = base_url('/tariffs');
+require BASE_PATH . '/resources/views/partials/detail_back.php';
+?>
 <div class="page-head">
     <div>
         <h1 class="page-title"><?= e($seriesLabel) ?> — v<?= (int) $tariff['version_no'] ?></h1>

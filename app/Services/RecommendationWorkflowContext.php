@@ -13,17 +13,24 @@ final class RecommendationWorkflowContext
         $cases=(new InspectionCaseRepository())->casesOf((int)$alert['id']);
         $events=(new AuditLogRepository())->forEntity('alert',(string)$alert['id']);
         $reading=$alert['meter_id']!==null ? (new MeterReadingRepository())->findByMeterPeriod((int)$alert['meter_id'],(int)$alert['billing_period_id']) : null;
-        return self::resolve($alert,$cases,$events,$reading);
+        $period = !empty($alert['building_id'])
+            ? (new \App\Repositories\BillingPeriodRepository())->find((int) $alert['billing_period_id'])
+            : null;
+        $buildingMeasurement = $period !== null
+            ? (new ScopeConsumptionService())->measure('building', (int) $alert['building_id'], (string) $alert['utility_type'], $period)
+            : null;
+
+        return self::resolve($alert,$cases,$events,$reading,$buildingMeasurement);
     }
     /** Pure state resolver: latest case and its audited Management decision, never inferred findings. */
-    public static function resolve(array $alert,array $cases,array $events,?array $reading): array
+    public static function resolve(array $alert,array $cases,array $events,?array $reading,?array $buildingMeasurement=null): array
     {
         usort($cases,fn($a,$b)=>(int)$a['id']<=>(int)$b['id']);
         usort($events,fn($a,$b)=>(int)$a['id']<=>(int)$b['id']);
         $case=$cases===[]?null:$cases[count($cases)-1];
         $decision=null; $decisionId=null; $lastReopen=0; $threshold=null;
         foreach ($events as $event) {
-            if ($event['action']==='CREATE_ALERT_AUTO') { $threshold=json_decode((string)$event['new_value'],true)['rule_snapshot']??null; }
+            if (in_array($event['action'], ['CREATE_ALERT_AUTO', 'CREATE_BUILDING_ALERT_AUTO'], true)) { $threshold=json_decode((string)$event['new_value'],true)['rule_snapshot']??null; }
             if ($event['action']==='REOPEN_ALERT') $lastReopen=(int)$event['id'];
             if ($event['action']==='CONFIRM_ALERT_DATA' && $case!==null) {
                 $value=json_decode((string)$event['new_value'],true);
@@ -67,15 +74,29 @@ final class RecommendationWorkflowContext
                     && bccomp((string)$alert['actual_value'],(string)$alert['compare_value'],4)>0;
                 $stage=$genuine?'verified_confirm':'verified_other';
                 $reason=$genuine?'Case đã đóng, Kỹ thuật xác nhận cảnh báo đúng và Ban quản lý giữ nguyên dữ liệu.':'Ban quản lý giữ nguyên dữ liệu; chưa đủ bằng chứng kết luận bất thường thực tế.';
+            } elseif (($decision['decision']??'')==='confirm' && ($decision['adjusted']??null)===null
+                && !empty($alert['building_id']) && ($buildingMeasurement['status'] ?? '')==='ok'
+                && $alert['actual_value']!==null && $alert['compare_value']!==null
+                && bccomp((string) ScopeConsumptionService::fmt($buildingMeasurement['value']), (string) $alert['actual_value'], 4)===0) {
+                $thresholdMeasure=$alert['percent_change'];
+                $thresholdMatches=$threshold!==null && $thresholdMeasure!==null && isset($threshold['operator'],$threshold['threshold_value'])
+                    && RuleConditionEvaluator::matches($threshold['operator'],(string)$thresholdMeasure,(string)$threshold['threshold_value']);
+                $genuine=$thresholdMatches && $case['result_conclusion']==='canh_bao_dung' && ($alert['alert_type']??'threshold')==='threshold'
+                    && bccomp((string)$alert['actual_value'],(string)$alert['compare_value'],4)>0;
+                $stage=$genuine?'verified_confirm':'verified_other';
+                $reason=$genuine?'BQL xác nhận dữ liệu tổng hợp toàn tòa vẫn khớp bằng chứng; không điều chỉnh chỉ số cá nhân.':'BQL giữ nguyên dữ liệu tổng hợp; chưa đủ bằng chứng kết luận bất thường thực tế.';
             }
         }
         elseif (in_array($status,['moi','da_review'],true) && ($case===null || ($case['status']==='da_dong' && $lastReopen>0))) {
             $stage='initial'; $reason=$lastReopen>0?'Cảnh báo được mở lại; cần bằng chứng mới, không tái dùng kết luận cũ.':'Cảnh báo chưa được xác minh; cần đối chiếu dữ liệu trước khi kết luận.';
         }
         $policy=config('recommendation_workflow.'.$stage,[]);
-        $evidence=['alert'=>array_intersect_key($alert,array_flip(['id','alert_type','status','priority','utility_type','meter_id','apartment_id','billing_period_id','alert_rule_id','actual_value','compare_value','percent_change','conclusion'])),
+        $alertEvidence=array_intersect_key($alert,array_flip(['id','alert_type','status','priority','utility_type','meter_id','apartment_id','billing_period_id','alert_rule_id','actual_value','compare_value','percent_change','conclusion']));
+        if (!empty($alert['building_id'])) $alertEvidence['building_id']=(int)$alert['building_id'];
+        $evidence=['alert'=>$alertEvidence,
             'case'=>$case,'decision'=>$decision,'decision_audit_id'=>$decisionId,'last_reopen_audit_id'=>$lastReopen,'threshold_snapshot'=>$threshold,
             'reading'=>$reading===null?null:array_intersect_key($reading,array_flip(['id','status','previous_reading','current_reading','consumption','is_meter_changed','updated_at']))];
+        if (!empty($alert['building_id'])) $evidence['building_measurement']=$buildingMeasurement;
         return ['stage'=>$stage,'actionable'=>$policy!==[],'category'=>$policy['category']??'Chưa đủ ngữ cảnh',
             'text'=>isset($policy['text'])?RecommendationService::render($policy['text'],['condition_params'=>null],$alert):'',
             'reason'=>$reason,'evidence'=>$evidence,'policy_version'=>config('recommendation_workflow.version')];

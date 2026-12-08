@@ -16,6 +16,7 @@ if ($testDb === '' || $testDb === 'energy_dss') {
 }
 
 require dirname(__DIR__) . '/bootstrap.php';
+require_once __DIR__ . '/support/reading_workflow.php'; // Phase 1: meter registration date + technician submit step
 $_ENV['DB_DATABASE'] = $testDb;
 restore_error_handler();
 restore_exception_handler();
@@ -189,7 +190,7 @@ function race(string $db, array $jobs): array
 }
 
 $readingSvc = new MeterReadingService();
-$approval = new ReadingApprovalService();
+$approval = new SubmittingReadingApprovalService();
 $calc = new BillingCalculationService();
 $confirm = new BillingConfirmationService();
 $closing = new PeriodClosingService();
@@ -311,7 +312,7 @@ check($G, 'kinh doanh: CL × đơn giá, 1 dòng [0, NULL), không áp bậc', $
 $G = 'BILLING';
 // Công tơ KD thứ 2 cho CC-2305 (căn 3): sinh hoạt + kinh doanh cùng căn (BR-06)
 actAs(BQL, 'bql');
-$m9 = (new MeterService())->create(['apartment_id' => '3', 'meter_code' => 'CC2305-DIEN-KD', 'utility_type' => 'dien', 'usage_type' => 'kinh_doanh', 'display_label' => 'KD', 'initial_reading' => '1000']);
+$m9 = (testMeterService())->create(['apartment_id' => '3', 'meter_code' => 'CC2305-DIEN-KD', 'utility_type' => 'dien', 'usage_type' => 'kinh_doanh', 'display_label' => 'KD', 'initial_reading' => '1000']);
 (new ParkingVehicleService())->update(3, ['quantity_xe_dap_dien' => '3', 'quantity_xe_may' => '2', 'quantity_o_to' => '1']);
 
 $rd = [];
@@ -378,12 +379,12 @@ $big = TariffCalculator::calculate(100000000, $seedTariff, $seedTiers); // 1.000
 check($G, 'CL lớn 1.000.000 kWh: chính xác theo hàm tham chiếu', Decimal::fromCents($big['subtotal']) === bcadd(refTier('1000000.00', BR13), '0', 2));
 // công tơ chưa có chỉ số
 actAs(BQL, 'bql');
-$m10 = (int) (new MeterService())->create(['apartment_id' => '2', 'meter_code' => 'S01-NUOC-2', 'utility_type' => 'nuoc', 'usage_type' => 'sinh_hoat', 'display_label' => 'T2', 'initial_reading' => '0']);
+$m10 = (int) (testMeterService())->create(['apartment_id' => '2', 'meter_code' => 'S01-NUOC-2', 'utility_type' => 'nuoc', 'usage_type' => 'sinh_hoat', 'display_label' => 'T2', 'initial_reading' => '0']);
 actAs(KTO, 'ke_toan');
 expectError($G, 'công tơ đang hoạt động chưa có chỉ số → không tính căn (BR-11)', 'apartment', fn () => $calc->calculateApartment(P2, 2), 'chưa có chỉ số');
 check($G, '… bản tính cũ S01 không đổi và bị đánh dấu CẦN TÍNH LẠI (stale_error)', chargeOf($pdo, 2)['total_arising'] === '1784428.00' && state(2) === 'stale_error');
 actAs(BQL, 'bql');
-(new MeterService())->deactivate($m10);
+(testMeterService())->deactivate($m10);
 check($G, 'ngừng công tơ chưa ghi số → bản tính S01 trở lại hiện hành', state(2) === 'current');
 // CL bị sửa tay trong DB
 $pdo->exec('UPDATE meter_readings SET consumption = consumption + 1 WHERE id = ' . $rd[7]);
@@ -400,9 +401,13 @@ $f = FixedFeeCalculator::calculate(['area' => '80.50', 'occupancy_status' => 'co
 check($G, 'phí theo m² (DT lẻ 80,5): DV 241.500, BHCN 157.216,5; không xe → không có dòng gửi xe',
     array_column($f['lines'], 'amount', 'fee_type') === ['dich_vu_co_o' => 24150000, 'bao_hiem_chay_no' => 15721650] && $f['errors'] === []);
 $f = FixedFeeCalculator::calculate(['area' => '0', 'occupancy_status' => 'co_o'], ['xe_may' => 1], $rates);
-check($G, 'VAL-05.02: DT = 0 → lỗi dữ liệu, không tính phí m²', $f['errors'] !== [] && str_contains($f['errors'][0], 'VAL-05.02'));
+// Phase 1: thông báo lỗi đã bỏ mã nội bộ (VAL-xx, J-xx) khi dọn chữ giao diện 18/10; vẫn kiểm tra có lỗi
+check($G, 'VAL-05.02: DT = 0 → lỗi dữ liệu, không tính phí m²', $f['errors'] !== [] && str_contains($f['errors'][0], 'Diện tích căn hộ thiếu hoặc ≤ 0')
+    && !in_array('dich_vu_co_o', array_column($f['lines'], 'fee_type'), true) && !in_array('bao_hiem_chay_no', array_column($f['lines'], 'fee_type'), true));
 $f = FixedFeeCalculator::calculate(['area' => '70', 'occupancy_status' => 'co_o'], ['o_to' => 1], array_merge($rates, ['gui_o_to' => null]));
-check($G, 'thiếu đơn giá hiệu lực (gửi ô tô) → lỗi VAL-05.01, không bỏ qua im lặng', $f['errors'] !== [] && str_contains($f['errors'][0], 'VAL-05.01'));
+// Phase 2: mã VAL-05.01 đã bỏ khỏi thông báo (dọn chữ 18/10) → kiểm tra đúng nội dung lỗi. Cần ánh xạ phí gửi xe (BA #4) mới đạt.
+check($G, 'thiếu đơn giá hiệu lực (gửi ô tô) → lỗi VAL-05.01, không bỏ qua im lặng', $f['errors'] !== [] && str_contains(implode(' ', $f['errors']), 'Chưa có đơn giá hiệu lực')
+    && !in_array('gui_o_to', array_column($f['lines'], 'fee_type'), true));
 $f = FixedFeeCalculator::calculate(['area' => '70', 'occupancy_status' => 'co_o'], ['o_to' => 0, 'xe_may' => 0], $rates);
 check($G, 'gửi xe 0 xe → 0 đ, không dòng', array_filter($f['lines'], static fn ($l) => $l['group'] === 'parking') === []);
 check($G, 'phí mở lại dịch vụ: NOT CALCULATED (BLOCKED J-09) và không cộng vào tổng',
@@ -430,7 +435,7 @@ check($G, 'chỉ tiền tiện ích: tổng = điện + VAT', $a['totals']['util
 $a = ChargeAggregationService::aggregate([], [['group' => 'service', 'amount' => 10500000], ['group' => 'fire_insurance', 'amount' => 13671000]], 0);
 check($G, 'chỉ phí cố định', $a['totals']['utility_charge'] === 0 && $a['columns']['total_arising'] === 24171000);
 $a = ChargeAggregationService::aggregate([['utility_type' => 'nuoc', 'consumption' => 1600, 'subtotal' => 18512000, 'vat' => 100]], [], 0);
-check($G, 'DESIGN GAP J-07: nước có VAT ≠ 0 → lỗi, không cộng ngầm', $a['errors'] !== [] && str_contains($a['errors'][0], 'J-07'));
+check($G, 'DESIGN GAP J-07: nước có VAT ≠ 0 → lỗi, không cộng ngầm', $a['errors'] !== [] && str_contains($a['errors'][0], 'Biểu giá nước có VAT')); // thông báo không còn mã J-07
 $a = ChargeAggregationService::aggregate([['utility_type' => 'dien', 'consumption' => 34300, 'subtotal' => 80435000, 'vat' => 6434800]], [['group' => 'parking', 'amount' => 50000000]], 10000000);
 check($G, 'kết hợp + nợ cũ > 0: tổng phải thu = phát sinh + nợ cũ (BR-18)', $a['columns']['total_due'] === 86869800 + 50000000 + 10000000 && $a['totals']['old_debt'] === 10000000);
 actAs(KTO, 'ke_toan');
@@ -485,7 +490,7 @@ check($G, 'BQL duyệt (tùy chọn J-18): bản Đã xác nhận → Đã duy�
 
 // =========================================================== RECALC sau khi sửa chỉ số (FN-04.07) + P19
 $G = 'RECALC';
-actAs(KT, 'ky_thuat');
+actAs(BQL, 'bql'); // Phase 1: chỉ BQL được điều chỉnh chỉ số đã duyệt
 $readingSvc->update($rd[2], ['current_reading' => '233', 'note' => 'Đọc lại công tơ nước', 'version_token' => MeterReadingService::versionToken($readingSvc->find($rd[2]))]);
 check($G, 'sửa chỉ số nước BT1 (đã duyệt → Nháp) → bản tính BT1 CẦN TÍNH LẠI (stale_error), tiền cũ không được coi là hiện hành', state(1) === 'stale_error');
 actAs(KTO, 'ke_toan');
@@ -526,7 +531,7 @@ actAs(BQL, 'bql');
 $newApt = (new ApartmentService())->create(['building_id' => '1', 'zone_id' => '3', 'code' => 'CC-2307', 'area' => '55.5', 'occupancy_status' => 'co_o']);
 $pdo->exec("INSERT INTO import_batches (billing_period_id, file_name, status, uploaded_by) VALUES (2, 'pending.xlsx', 'da_kiem_tra', 2)");
 $pendingBatch = (int) $pdo->lastInsertId();
-$draftMeter = (int) (new MeterService())->create(['apartment_id' => (string) $newApt, 'meter_code' => 'CC2307-DIEN', 'utility_type' => 'dien', 'usage_type' => 'sinh_hoat', 'display_label' => '', 'initial_reading' => '0']);
+$draftMeter = (int) (testMeterService())->create(['apartment_id' => (string) $newApt, 'meter_code' => 'CC2307-DIEN', 'utility_type' => 'dien', 'usage_type' => 'sinh_hoat', 'display_label' => '', 'initial_reading' => '0']);
 $draftReading = enter($draftMeter, '20', false);
 actAs(KTO, 'ke_toan');
 $blockers = $closing->lockBlockers(P2);
@@ -535,6 +540,7 @@ check($G, 'chặn khóa khi còn chỉ số Nháp', str_contains($text, 'Nháp')
 check($G, 'chặn khóa khi còn lô import chờ', str_contains($text, 'lô import'), $text);
 check($G, 'chặn khóa khi căn chưa có bản tính', str_contains($text, 'chưa có bản tính') && str_contains($text, 'CC-2307'), $text);
 check($G, 'chặn khóa khi bản tính chưa xác nhận', str_contains($text, 'chưa xác nhận'), $text);
+actAs(BQL, 'bql');
 expectError($G, 'lock() trả danh sách lý do, kỳ vẫn mở', 'lock', fn () => $closing->lock(P2));
 check($G, '… kỳ không đổi trạng thái, không audit LOCK', $periods->find(P2)['status'] === 'mo' && auditCount($pdo, 'LOCK_BILLING_PERIOD', 'billing_period', P2) === 0);
 
@@ -558,28 +564,33 @@ $calc->calculatePeriod(P2);
 confirmAll();
 actAs(KTO, 'ke_toan');
 check($G, 'đủ điều kiện → không còn lý do chặn', $closing->lockBlockers(P2) === [], implode(' | ', $closing->lockBlockers(P2)));
+$beforeUnauthorizedLockAudit = auditCount($pdo, 'LOCK_BILLING_PERIOD', 'billing_period', P2);
+expectError($G, 'Kế toán không thể khóa trực tiếp qua Service', '_', fn () => $closing->lock(P2), 'BQL');
+check($G, 'Kế toán bị từ chối không đổi kỳ hoặc ghi audit khóa', $periods->find(P2)['status'] === 'mo'
+    && auditCount($pdo, 'LOCK_BILLING_PERIOD', 'billing_period', P2) === $beforeUnauthorizedLockAudit);
+actAs(BQL, 'bql');
 $lockedTotals = rows($pdo, 'SELECT id, apartment_id, total_due, service_fee_amount, parking_fee_amount FROM apartment_charges WHERE billing_period_id = ? ORDER BY id', [P2]);
 expectOk($G, 'khóa kỳ', fn () => $closing->lock(P2));
 $p = $periods->find(P2);
 $la = lastAudit($pdo, 'LOCK_BILLING_PERIOD', 'billing_period', P2);
 check($G, 'kỳ Đã khóa, locked_by/locked_at; audit LOCK_BILLING_PERIOD (cũ mo → mới da_khoa)',
-    $p['status'] === 'da_khoa' && (int) $p['locked_by'] === KTO && $p['locked_at'] !== null && ($la['old']['status'] ?? '') === 'mo' && ($la['new']['status'] ?? '') === 'da_khoa');
+    $p['status'] === 'da_khoa' && (int) $p['locked_by'] === BQL && $p['locked_at'] !== null && ($la['old']['status'] ?? '') === 'mo' && ($la['new']['status'] ?? '') === 'da_khoa');
 expectError($G, 'khóa lần 2 → lỗi "đã được khóa"', '_', fn () => $closing->lock(P2), 'đã được khóa');
 
 // Sau khoá: mọi thao tác thay đổi bị chặn ở tầng Service (bypass UI/route)
 $G = 'LOCK_EFFECT';
 actAs(KT, 'ky_thuat');
 actAs(BQL, 'bql');
-$lateMeter = (int) (new MeterService())->create(['apartment_id' => '1', 'meter_code' => 'BT1-NUOC-2', 'utility_type' => 'nuoc', 'usage_type' => 'sinh_hoat', 'display_label' => 'T2', 'initial_reading' => '0']);
+$lateMeter = (int) (testMeterService())->create(['apartment_id' => '1', 'meter_code' => 'BT1-NUOC-2', 'utility_type' => 'nuoc', 'usage_type' => 'sinh_hoat', 'display_label' => 'T2', 'initial_reading' => '0']);
 actAs(KT, 'ky_thuat');
 expectError($G, 'tạo chỉ số', '_', fn () => $readingSvc->create(P2, $lateMeter, ['current_reading' => '5', 'note' => '']), 'khóa');
 actAs(BQL, 'bql');
-(new MeterService())->deactivate($lateMeter); // công tơ thử, không có chỉ số -> ngừng để không chặn các bước sau
+(testMeterService())->deactivate($lateMeter); // công tơ thử, không có chỉ số -> ngừng để không chặn các bước sau
 actAs(KT, 'ky_thuat');
 expectError($G, 'sửa chỉ số', '_', fn () => $readingSvc->update($rd[1], ['current_reading' => '1700', 'note' => 'x', 'version_token' => MeterReadingService::versionToken($readingSvc->find($rd[1]))]), 'khóa');
-expectError($G, 'import chỉ số', '_', fn () => (new ReadingImportService())->upload(P2, null), 'khóa');
+expectError($G, 'import chỉ số', '_', fn () => (new ReadingImportService())->upload(P2, null), 'không ở trạng thái cho phép'); // Phase 1: thông báo hiện hành
 actAs(BQL, 'bql');
-expectError($G, 'duyệt chỉ số', '_', fn () => $approval->approve(P2, [$rd[1] => 'x']), 'khóa');
+expectError($G, 'duyệt chỉ số', '_', fn () => $approval->approve(P2, [$rd[1] => 'x']), 'không ở trạng thái cho phép'); // Phase 1: thông báo hiện hành
 actAs(KTO, 'ke_toan');
 expectError($G, 'tính / tính lại phí', '_', fn () => $calc->calculateApartment(P2, 1), 'khóa');
 expectError($G, 'tính phí cả kỳ', '_', fn () => $calc->calculatePeriod(P2), 'khóa');
@@ -619,15 +630,15 @@ check($G, 'mở lại KHÔNG xóa/sửa bản tính cũ', rows($pdo, 'SELECT id,
 check($G, 'không có kỳ sau có chỉ số → không có cảnh báo dây chuyền (J-19)', $warnings === []);
 expectError($G, 'mở lại lần 2 (kỳ không còn Đã khóa) → lỗi', '_', fn () => $closing->reopen(P2, 'lần 2'), 'không ở trạng thái Đã khóa');
 check($G, 'sau mở lại: bản tính BT1 CẦN TÍNH LẠI vì DT/xe đã đổi → chặn khóa lại', state(1) === 'stale' && str_contains(implode(' ', $closing->lockBlockers(P2)), 'CẦN TÍNH LẠI'));
-actAs(KT, 'ky_thuat');
-expectOk($G, 'sau mở lại: Kỹ thuật sửa được chỉ số', fn () => $readingSvc->update($rd[1], ['current_reading' => '1690', 'note' => 'Khiếu nại: đọc lại', 'version_token' => MeterReadingService::versionToken($readingSvc->find($rd[1]))]));
+actAs(BQL, 'bql'); // Phase 1: quy tắc hiện hành - chỉ BQL được điều chỉnh chỉ số đã duyệt (kể cả sau mở lại)
+expectOk($G, 'sau mở lại: BQL điều chỉnh được chỉ số đã duyệt', fn () => $readingSvc->update($rd[1], ['current_reading' => '1690', 'note' => 'Khiếu nại: đọc lại', 'version_token' => MeterReadingService::versionToken($readingSvc->find($rd[1]))]));
 approveReading($rd[1]);
 actAs(KTO, 'ke_toan');
 $calc->calculatePeriod(P2);
 $bt1 = chargeOf($pdo, 1);
 check($G, 'tính lại sau mở lại: 347 kWh, DT 90 m², 2 ô tô; về Đã tính', $bt1['electricity_consumption'] === '347.00' && $bt1['service_fee_amount'] === '270000.00' && $bt1['parking_fee_amount'] === '1000000.00' && $bt1['status'] === 'da_tinh');
 confirmAll();
-actAs(KTO, 'ke_toan');
+actAs(BQL, 'bql'); // Phase 1: quyền khóa kỳ hiện hành = BQL (billing_periods.lock)
 expectOk($G, 'khóa lại sau khi xác nhận lại (Mở lại → Đã khóa)', fn () => $closing->lock(P2));
 check($G, '… audit LOCK lần 2: cũ mo_lai', (lastAudit($pdo, 'LOCK_BILLING_PERIOD', 'billing_period', P2)['old']['status'] ?? '') === 'mo_lai' && $periods->find(P2)['status'] === 'da_khoa');
 
@@ -648,7 +659,7 @@ check($G, '2 request tính cùng căn-kỳ → 1 "recalculated" + 1 "unchanged",
 actAs(BQL, 'bql');
 (new ParkingVehicleService())->update(1, ['quantity_xe_dap_dien' => '2', 'quantity_xe_may' => '0', 'quantity_o_to' => '2']);
 $tok = MeterReadingService::versionToken($readingSvc->find($rd[1]));
-$out = race($testDb, [[KT, 'ky_thuat', 'edit', $rd[1], '1691', $tok], [KTO, 'ke_toan', 'calc', P2, 1]]);
+$out = race($testDb, [[BQL, 'bql', 'edit', $rd[1], '1691', $tok], [KTO, 'ke_toan', 'calc', P2, 1]] /* Phase 1: chỉ BQL điều chỉnh chỉ số đã duyệt */);
 check($G, 'tính phí + sửa chỉ số đồng thời → không có "chỉ số mới + tiền cũ" hiện hành; dữ liệu không nửa vời',
     $out[0]['ok'] && readingOf($pdo, 1)['status'] === 'nhap' && state(1) === 'stale_error' && tierSumMatches($pdo, chargeOf($pdo, 1)), json_encode($out, JSON_UNESCAPED_UNICODE));
 approveReading($rd[1]);
@@ -673,11 +684,11 @@ confirmAll();
 
 actAs(BQL, 'bql');
 (new ParkingVehicleService())->update(1, ['quantity_xe_dap_dien' => '3', 'quantity_xe_may' => '0', 'quantity_o_to' => '2']); // BT1 thành CẦN TÍNH LẠI
-$out = race($testDb, [[KTO, 'ke_toan', 'calc', P2, 1], [KTO, 'ke_toan', 'lock', P2]]);
+$out = race($testDb, [[KTO, 'ke_toan', 'calc', P2, 1], [BQL, 'bql', 'lock', P2]]);
 check($G, 'khóa trong khi đang tính → khóa bị chặn (bản tính BT1 chưa hiện hành/chưa xác nhận ở mọi thứ tự), tính phí vẫn thành công',
     $out[0]['ok'] && !$out[1]['ok'] && $periods->find(P2)['status'] === 'mo_lai', json_encode($out, JSON_UNESCAPED_UNICODE));
 confirmAll();
-$out = race($testDb, [[KTO, 'ke_toan', 'lock', P2], [KTO, 'ke_toan', 'lock', P2]]);
+$out = race($testDb, [[BQL, 'bql', 'lock', P2], [BQL, 'bql', 'lock', P2]]); // Phase 1: khóa kỳ = BQL
 check($G, 'khóa 2 lần đồng thời → đúng 1 thành công', count(array_filter($out, static fn ($o) => $o['ok'])) === 1 && $periods->find(P2)['status'] === 'da_khoa'
     && auditCount($pdo, 'LOCK_BILLING_PERIOD', 'billing_period', P2) === 3, json_encode($out, JSON_UNESCAPED_UNICODE));
 

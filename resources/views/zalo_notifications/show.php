@@ -6,6 +6,10 @@ $phone = can('residents.view_phone') ? '0' . substr((string) $n['recipient_phone
 $stale = $n['status'] === 'pending' && strtotime((string) $n['updated_at']) < time() - \App\Services\ZaloNotificationService::STALE_PENDING_MINUTES * 60;
 $params = (array) json_decode((string) $n['template_data'], true);
 ?>
+<?php
+$detailBackHref = base_url('/zalo-notifications');
+require BASE_PATH . '/resources/views/partials/detail_back.php';
+?>
 <div class="page-head">
     <div>
         <h1 class="page-title"><?= e(t('zalo.msg_title', ['id' => (int) $n['id']])) ?></h1>

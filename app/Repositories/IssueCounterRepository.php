@@ -22,7 +22,7 @@ class IssueCounterRepository extends BaseRepository
         $in = implode(',', array_map(fn (string $c): string => $this->db->quote($c), $resolving));
 
         return (int) $this->scalarQuery(
-            "SELECT COUNT(*) FROM alerts al WHERE al.status <> 'da_dong' AND (
+            "SELECT COUNT(*) FROM alerts al WHERE al.status <> 'da_dong' AND " . AlertRepository::mainFlowScope() . " AND (
                 al.status = 'moi'
                 OR EXISTS (SELECT 1 FROM inspection_cases c WHERE c.alert_id = al.id AND c.status = 'da_co_ket_qua')
                 OR (al.alert_type = :t AND (al.conclusion IS NULL OR al.conclusion NOT IN ({$in}))
@@ -34,21 +34,35 @@ class IssueCounterRepository extends BaseRepository
     /** Kỹ thuật - case kiểm tra được giao cho mình đang chờ kết quả. */
     public function casesAssignedTo(int $userId): int
     {
-        return (int) $this->scalarQuery("SELECT COUNT(*) FROM inspection_cases WHERE assigned_to = :u AND status = 'da_giao'", ['u' => $userId]);
+        return (int) $this->scalarQuery("SELECT COUNT(*) FROM inspection_cases c JOIN alerts al ON al.id = c.alert_id
+            WHERE c.assigned_to = :u AND c.status = 'da_giao' AND " . AlertRepository::mainFlowScope(), ['u' => $userId]);
     }
 
-    /** BQL - chỉ số Nháp chờ duyệt ở kỳ chưa khoá. */
+    /** BQL - chỉ số đã gửi chờ duyệt ở kỳ chưa khoá. */
     public function draftReadings(): int
     {
-        return (int) $this->scalarQuery("SELECT COUNT(*) FROM meter_readings r JOIN billing_periods p ON p.id = r.billing_period_id
-            WHERE r.status = 'nhap' AND p.status IN " . self::OPEN_PERIODS);
+        return (int) $this->scalarQuery("SELECT COUNT(*) FROM meter_readings r
+            JOIN billing_periods p ON p.id = r.billing_period_id
+            JOIN meters m ON m.id = r.meter_id
+            JOIN apartments a ON a.id = m.apartment_id
+            LEFT JOIN audit_logs wf ON wf.id = (
+                SELECT l.id FROM audit_logs l
+                WHERE l.entity_type = 'meter_reading' AND l.entity_id = CAST(r.id AS CHAR) COLLATE utf8mb4_general_ci
+                  AND l.action IN ('CREATE_METER_READING','UPDATE_METER_READING','SUBMIT_METER_READING','RESUBMIT_METER_READING','APPROVE_METER_READING','RETURN_METER_READING')
+                ORDER BY l.id DESC LIMIT 1
+            )
+            WHERE r.status = 'nhap' AND COALESCE(wf.action, '') <> 'RETURN_METER_READING'
+              AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(wf.new_value, '$.workflow_state')), '') <> 'draft'
+              AND p.status IN " . self::OPEN_PERIODS
+                . ' AND ' . BillingPeriodRepository::METER_ELIGIBILITY_SQL);
     }
 
     /** Kỹ thuật - công tơ đang hoạt động (căn hoạt động) chưa có chỉ số ở các kỳ đang mở. */
     public function unreadMeters(): int
     {
         return (int) $this->scalarQuery("SELECT COUNT(*) FROM billing_periods p
-            JOIN meters m ON m.status = 'hoat_dong' JOIN apartments a ON a.id = m.apartment_id AND a.status = 'hoat_dong'
+            JOIN meters m ON " . BillingPeriodRepository::METER_ELIGIBILITY_SQL . "
+            JOIN apartments a ON a.id = m.apartment_id
             WHERE p.status IN " . self::OPEN_PERIODS . '
               AND NOT EXISTS (SELECT 1 FROM meter_readings r WHERE r.meter_id = m.id AND r.billing_period_id = p.id)');
     }

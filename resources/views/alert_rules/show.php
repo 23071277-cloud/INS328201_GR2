@@ -1,7 +1,11 @@
 <?php
-/** @var array $r @var array $periods @var string $periodId @var ?array $dry */
+/** @var array $r @var array $periods @var string $periodId @var ?array $dry @var ?array $buildingDry */
 $breadcrumbs = [[t('crumbs.alerts_fn07'), null], [t('menu.alert_rules'), '/alert-rules'], ['#' . $r['id'], null]];
 require BASE_PATH . '/resources/views/partials/breadcrumb.php';
+?>
+<?php
+$detailBackHref = base_url('/alert-rules');
+require BASE_PATH . '/resources/views/partials/detail_back.php';
 ?>
 <div class="page-head">
     <div>
@@ -21,6 +25,30 @@ require BASE_PATH . '/resources/views/partials/breadcrumb.php';
         <?php endif; ?>
     </div>
 </div>
+<?php if (config('alerts.building_scope_in_main_flow', true)): /* chạy thử cấp tòa: ẩn khỏi flow demo chính */ ?>
+<div class="panel">
+    <div class="panel__head"><h2><?= e(t('alerts_v2.rule_dry_title')) ?></h2></div>
+    <?php if (!$buildingAlertStorageReady): ?>
+        <p class="form-hint"><?= e(t('alerts_v2.rule_dry_note')) ?></p>
+    <?php endif; ?>
+    <?php if ($buildingDry !== null): ?>
+        <p><?= t('alerts_v2.rule_dry_html', ['evaluated' => (int) $buildingDry['evaluated'], 'over' => count($buildingDry['would_create'])]) ?><?= $buildingDry['duplicates'] > 0 ? e(t('alerts_v2.rule_dry_dup', ['n' => (int) $buildingDry['duplicates']])) : '' ?>.</p>
+        <?php foreach ($buildingDry['skipped'] as $reason => $count): ?><div class="form-hint"><?= e(message_t($reason)) ?>: <?= (int) $count ?></div><?php endforeach; ?>
+        <?php if ($buildingDry['would_create'] !== []): ?>
+            <ul class="rule-list">
+                <?php foreach ($buildingDry['would_create'] as $candidate): ?>
+                    <li>
+                        <?= e(t('alerts_v2.cand_building', ['code' => $candidate['building_code']])) ?>
+                        <?= e(format_decimal($candidate['actual'])) ?> <?= e(config('pricing.utility_unit')[$candidate['utility_type']] ?? '') ?>,
+                        baseline <?= e(format_decimal($candidate['compare'])) ?>,
+                        <?= e(t('alerts_v2.cand_change', ['pct' => pct_text($candidate['percent'])])) ?>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
+        <?php endif; ?>
+    <?php endif; ?>
+</div>
+<?php endif; ?>
 <div class="panel">
     <dl class="detail-grid">
         <div><dt><?= t('common.fields.measure_type') ?></dt><dd><?= e(config_labels('alerts.measure_type')[$r['measure_type']]) ?></dd></div>

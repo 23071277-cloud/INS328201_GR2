@@ -1,0 +1,627 @@
+
+/* Hybrid v2 — Modern & Pro Period Picker */
+
+body.hybrid-v2:has(.hv-period-picker) .app-content {
+    max-width: none !important;
+    padding: 22px 25px 52px !important;
+    background: #f3f7fc !important;
+}
+
+.hybrid-v2 .hv-period-picker {
+    --hvp-navy: #13345d;
+    --hvp-blue: #176bc1;
+    --hvp-line: #dce8f5;
+    --hvp-muted: #7189a5;
+
+    max-width: 1660px;
+    margin: 0 auto;
+    color: var(--hvp-navy);
+    font: 13px/1.5 Inter, "Segoe UI", Arial, sans-serif;
+}
+
+.hybrid-v2 .hv-period-picker *,
+.hybrid-v2 .hv-period-picker *::before,
+.hybrid-v2 .hv-period-picker *::after {
+    box-sizing: border-box;
+}
+
+.hybrid-v2 .hv-period-picker .ui-icon {
+    width: 19px;
+    height: 19px;
+    flex: none;
+}
+
+.hybrid-v2 .hv-period-picker
+:is(a, button, select):focus-visible {
+    outline: 2px solid #217ace;
+    outline-offset: 3px;
+}
+
+/* PAGE HEADER */
+
+.hybrid-v2 .hv-pick-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 17px;
+}
+
+.hybrid-v2 .hv-pick-heading__title {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    min-width: 0;
+}
+
+.hybrid-v2 .hv-pick-icon {
+    width: 58px;
+    height: 58px;
+    flex: 0 0 58px;
+    display: grid;
+    place-items: center;
+    border-radius: 14px;
+    color: #1769c1;
+    background: #e2efff;
+}
+
+.hybrid-v2 .hv-pick-icon .ui-icon {
+    width: 30px;
+    height: 30px;
+}
+
+.hybrid-v2 .hv-pick-eyebrow {
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: .075em;
+    color: #7292b8;
+}
+
+.hybrid-v2 .hv-pick-heading h1 {
+    font-size: clamp(23px, 2.1vw, 30px);
+    font-weight: 800;
+    letter-spacing: -.025em;
+    margin: 3px 0 4px;
+    line-height: 1.2;
+    color: #102e54;
+}
+
+.hybrid-v2 .hv-pick-heading p {
+    margin: 0;
+    font-size: 12px;
+    color: var(--hvp-muted);
+}
+
+/* BUTTONS */
+
+.hybrid-v2 .hv-period-picker .hv-pick-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 39px;
+    padding: 8px 14px;
+    text-decoration: none;
+    font-size: 12px;
+    font-weight: 750;
+    border-radius: 9px;
+    border: 1px solid #cfe0f3;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.hybrid-v2 .hv-period-picker .hv-pick-btn--primary {
+    background: linear-gradient(
+        180deg,
+        #1875d1,
+        #0c5db3
+    );
+    border-color: #1465b9;
+    color: #fff !important;
+    box-shadow: 0 3px 8px rgba(15, 91, 177, .12);
+}
+
+.hybrid-v2 .hv-period-picker .hv-pick-btn--outline {
+    background: #fff;
+    color: #225b95;
+}
+
+.hybrid-v2 .hv-period-picker
+.hv-pick-btn:hover:not(:disabled) {
+    filter: brightness(.96);
+}
+
+.hybrid-v2 .hv-period-picker .hv-pick-btn:disabled {
+    opacity: .5;
+    cursor: not-allowed;
+}
+
+.hybrid-v2 .hv-period-picker .hv-pick-btn--small {
+    min-height: 33px;
+    padding: 6px 11px;
+    font-size: 11px;
+}
+
+/* TOP PERIOD + METRICS */
+
+.hybrid-v2 .hv-pick-shell {
+    display: grid;
+    grid-template-columns:
+        minmax(330px, 1.45fr)
+        minmax(0, 2.25fr);
+    gap: 13px;
+    margin-bottom: 13px;
+}
+
+.hybrid-v2 .hv-pick-select-card,
+.hybrid-v2 .hv-pick-metric,
+.hybrid-v2 .hv-pick-panel {
+    border: 1px solid var(--hvp-line);
+    border-radius: 13px;
+    background: #fff;
+    box-shadow: 0 3px 15px rgba(17, 53, 95, .035);
+}
+
+.hybrid-v2 .hv-pick-select-card {
+    padding: 16px 18px;
+    min-width: 0;
+}
+
+.hybrid-v2 .hv-pick-card-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    margin-bottom: 12px;
+}
+
+.hybrid-v2 .hv-pick-small-icon {
+    color: var(--hvp-blue);
+}
+
+.hybrid-v2 .hv-pick-form {
+    display: flex;
+    gap: 9px;
+    align-items: center;
+    min-width: 0;
+}
+
+.hybrid-v2 .hv-pick-form select {
+    height: 42px;
+    min-height: 42px;
+    flex: 1;
+    min-width: 0;
+    border: 1px solid #d6e4f4;
+    border-radius: 8px;
+    padding: 8px 11px;
+    color: #21466c;
+    font-size: 12px;
+    background: #fff;
+}
+
+.hybrid-v2 .hv-pick-period-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 13px;
+    margin-top: 12px;
+    font-size: 11px;
+    color: #55718e;
+}
+
+.hybrid-v2 .hv-pick-period-meta .badge {
+    border-radius: 999px;
+    white-space: nowrap;
+    padding: 4px 9px;
+}
+
+.hybrid-v2 .hv-pick-muted {
+    margin: 5px 0 0;
+    color: #8195ab;
+    font-size: 10.5px;
+}
+
+.hybrid-v2 .hv-pick-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+}
+
+/* KPI METRICS */
+
+.hybrid-v2 .hv-pick-metrics {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 11px;
+    min-width: 0;
+}
+
+.hybrid-v2 .hv-pick-metric {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    min-width: 0;
+    padding: 17px 11px;
+}
+
+.hybrid-v2 .hv-pick-metric__icon {
+    display: grid;
+    place-items: center;
+    flex: 0 0 37px;
+    width: 37px;
+    height: 37px;
+    border-radius: 10px;
+    background: #e8f2ff;
+    color: #196ec1;
+}
+
+.hybrid-v2 .hv-pick-metric--green
+.hv-pick-metric__icon {
+    background: #e5f8ef;
+    color: #0fa076;
+}
+
+.hybrid-v2 .hv-pick-metric--orange
+.hv-pick-metric__icon {
+    background: #fff0e1;
+    color: #e18e2e;
+}
+
+.hybrid-v2 .hv-pick-metric--red
+.hv-pick-metric__icon {
+    background: #fff0f2;
+    color: #d64b62;
+}
+
+.hybrid-v2 .hv-pick-metric > div {
+    min-width: 0;
+}
+
+.hybrid-v2 .hv-pick-metric__label {
+    font-weight: 700;
+    font-size: 11px;
+    color: #67819f;
+    display: block;
+}
+
+.hybrid-v2 .hv-pick-metric strong {
+    font-size: clamp(18px, 1.7vw, 25px);
+    line-height: 1.2;
+    display: block;
+    color: #132f55;
+    font-variant-numeric: tabular-nums;
+    margin: 4px 0;
+}
+
+.hybrid-v2 .hv-pick-metric small {
+    font-size: 10px;
+    color: #8b9fb3;
+    display: block;
+    overflow-wrap: anywhere;
+}
+
+/* ANALYTICS */
+
+.hybrid-v2 .hv-pick-analytics {
+    display: grid;
+    grid-template-columns:
+        minmax(0, 1.95fr)
+        minmax(300px, .95fr);
+    gap: 13px;
+    margin-bottom: 13px;
+}
+
+.hybrid-v2 .hv-pick-panel {
+    min-width: 0;
+    overflow: hidden;
+}
+
+.hybrid-v2 .hv-pick-panel__heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 9px;
+    padding: 16px 17px 8px;
+}
+
+.hybrid-v2 .hv-pick-panel__heading h2 {
+    font-size: 15px;
+    font-weight: 800;
+    margin: 0;
+    color: #173a67;
+}
+
+.hybrid-v2 .hv-pick-panel__heading p {
+    margin: 3px 0 0;
+    font-size: 11px;
+    color: #8195ac;
+}
+
+.hybrid-v2 .hv-pick-key {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    flex-wrap: wrap;
+    color: #5a7492;
+    font-size: 10.5px;
+}
+
+.hybrid-v2 .hv-pick-key span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.hybrid-v2 .hv-pick-key span::before {
+    content: "";
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    border-radius: 3px;
+    background: #2785dc;
+}
+
+.hybrid-v2 .hv-pick-key
+.hv-pick-legend-green::before {
+    background: #0dab83;
+    border-radius: 999px;
+}
+
+.hybrid-v2 .hv-pick-chart {
+    min-height: 248px;
+    padding: 5px 13px 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.hybrid-v2 .hv-pick-chart svg {
+    width: 100%;
+    max-height: 260px;
+    height: auto;
+    display: block;
+}
+
+.hybrid-v2 .hv-pick-panel__foot {
+    padding: 9px 17px 13px;
+    border-top: 1px solid #eef2f8;
+    color: #8297ad;
+    font-size: 10.5px;
+}
+
+/* DONUT CHART */
+
+.hybrid-v2 .hv-pick-donut-area {
+    display: grid;
+    grid-template-columns:
+        minmax(130px, 1.1fr)
+        minmax(0, 1fr);
+    align-items: center;
+    gap: 9px;
+    padding: 20px 13px;
+    min-height: 265px;
+}
+
+.hybrid-v2 .hv-pick-donut {
+    min-width: 0;
+    max-width: 215px;
+    margin: auto;
+    width: 100%;
+    aspect-ratio: 1;
+    display: grid;
+    place-items: center;
+}
+
+.hybrid-v2 .hv-pick-donut svg {
+    width: 100%;
+    height: 100%;
+}
+
+.hybrid-v2 .hv-pick-donut-legend {
+    display: grid;
+    gap: 10px;
+    font-size: 10.5px;
+    color: #58758f;
+}
+
+.hybrid-v2 .hv-pick-donut-legend > div {
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+}
+
+.hybrid-v2 .hv-pick-donut-legend i {
+    width: 8px;
+    height: 8px;
+    flex: 0 0 8px;
+    border-radius: 50%;
+    margin-top: 4px;
+}
+
+.hybrid-v2 .hv-pick-donut-legend strong {
+    margin-left: auto;
+    color: #173e68;
+    white-space: nowrap;
+}
+
+.hybrid-v2 .hv-pick-empty {
+    padding: 30px 15px;
+    text-align: center;
+    color: #8198b2;
+    font-size: 12px;
+}
+
+/* PERIOD TABLE */
+
+.hybrid-v2 .hv-pick-count {
+    border-radius: 999px;
+    background: #e8f2ff;
+    color: #276ab4;
+    font-size: 11px;
+    font-weight: 750;
+    padding: 4px 10px;
+}
+
+.hybrid-v2 .hv-pick-table-scroll {
+    width: 100%;
+    overflow-x: auto;
+    margin-top: 5px;
+}
+
+.hybrid-v2 .hv-pick-table {
+    width: 100%;
+    min-width: 900px;
+    border-collapse: collapse;
+    font-size: 11.5px;
+}
+
+.hybrid-v2 .hv-pick-table th {
+    background: #f2f7fc;
+    color: #69829e;
+    font-size: 10.5px;
+    font-weight: 740;
+    text-align: left;
+    white-space: nowrap;
+    padding: 11px 14px;
+    border-bottom: 1px solid #e1eaf5;
+}
+
+.hybrid-v2 .hv-pick-table td {
+    padding: 12px 14px;
+    border-bottom: 1px solid #ecf1f8;
+    color: #385879;
+    vertical-align: middle;
+}
+
+.hybrid-v2 .hv-pick-table tbody tr:hover td {
+    background: #f7fbff;
+}
+
+.hybrid-v2 .hv-pick-table td strong {
+    font-weight: 790;
+    color: #183c6b;
+}
+
+.hybrid-v2 .hv-pick-table .num {
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.hybrid-v2 .hv-pick-table .badge {
+    border-radius: 999px;
+    padding: 4px 8px;
+    white-space: nowrap;
+}
+
+.hybrid-v2 .hv-pick-progress {
+    height: 7px;
+    min-width: 95px;
+    background: #e8eff7;
+    border-radius: 10px;
+    overflow: hidden;
+    margin-bottom: 3px;
+}
+
+.hybrid-v2 .hv-pick-progress span {
+    height: 100%;
+    display: block;
+    border-radius: 10px;
+    background: linear-gradient(
+        90deg,
+        #13a57c,
+        #65cfad
+    );
+}
+
+.hybrid-v2 .hv-pick-table td small {
+    font-size: 10px;
+    color: #6d87a1;
+}
+
+/* RESPONSIVE */
+
+@media (max-width: 1400px) {
+    .hybrid-v2 .hv-pick-shell {
+        grid-template-columns: 1fr;
+    }
+
+    .hybrid-v2 .hv-pick-analytics {
+        grid-template-columns:
+            minmax(0, 1.5fr)
+            minmax(285px, 1fr);
+    }
+}
+
+@media (max-width: 900px) {
+    .hybrid-v2 .hv-pick-analytics {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 750px) {
+    body.hybrid-v2:has(.hv-period-picker) .app-content {
+        padding: 12px 11px 36px !important;
+    }
+
+    .hybrid-v2 .hv-pick-heading {
+        flex-wrap: wrap;
+    }
+
+    .hybrid-v2 .hv-pick-metrics {
+        grid-template-columns:
+            repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 480px) {
+    .hybrid-v2 .hv-pick-heading h1 {
+        font-size: 22px;
+    }
+
+    .hybrid-v2 .hv-pick-icon {
+        width: 45px;
+        height: 45px;
+        flex-basis: 45px;
+    }
+
+    .hybrid-v2 .hv-pick-icon .ui-icon {
+        width: 25px;
+        height: 25px;
+    }
+
+    .hybrid-v2 .hv-pick-form {
+        flex-wrap: wrap;
+    }
+
+    .hybrid-v2 .hv-pick-form select,
+    .hybrid-v2 .hv-pick-form .hv-pick-btn {
+        flex: 1 1 100%;
+    }
+
+    .hybrid-v2 .hv-pick-metrics {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .hybrid-v2 .hv-pick-metric {
+        padding: 12px 9px;
+        gap: 7px;
+    }
+
+    .hybrid-v2 .hv-pick-metric__icon {
+        width: 29px;
+        height: 29px;
+        flex-basis: 29px;
+    }
+
+    .hybrid-v2 .hv-pick-donut-area {
+        grid-template-columns: 1fr;
+    }
+
+    .hybrid-v2 .hv-pick-donut {
+        max-width: 165px;
+    }
+}

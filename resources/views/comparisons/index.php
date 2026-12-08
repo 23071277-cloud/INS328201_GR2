@@ -100,6 +100,49 @@ $trendBadge = static function (?string $trend): string {
         <span class="cmp-meta-bar__item"><?= e(t('ui.unit_label')) ?>: <strong><?= e($unit) ?></strong></span>
     </div>
 
+    <?php
+    require_once BASE_PATH . '/resources/views/partials/ov_kpis.php';
+    $cmpRows = $table['rows'];
+    $cmpUp = array_values(array_filter($cmpRows, static fn ($r) => $r['previous_percentage_change'] !== null && (float) $r['previous_percentage_change'] > 0));
+    $cmpDown = array_values(array_filter($cmpRows, static fn ($r) => $r['previous_percentage_change'] !== null && (float) $r['previous_percentage_change'] < 0));
+    $cmpOverBase = count(array_filter($cmpRows, static fn ($r) => $r['percentage_change'] !== null && $r['difference'] !== null && (float) $r['difference'] > 0));
+    $cmpCompared = count(array_filter($cmpRows, static fn ($r) => $r['previous_percentage_change'] !== null));
+    $cmpCost = 0.0; $cmpCostPrev = 0.0; $cmpCostN = 0;
+    foreach ($cmpRows as $r) { if ($r['current_cost'] !== null) { $cmpCost += (float) $r['current_cost']; $cmpCostN++; if ($r['previous_cost'] !== null) $cmpCostPrev += (float) $r['previous_cost']; } }
+    $cmpCostDelta = $cmpCostN > 0 && $cmpCostPrev > 0 ? 100 * ($cmpCost - $cmpCostPrev) / $cmpCostPrev : null;
+    $cmpMovers = array_values(array_filter($cmpRows, static fn ($r) => $r['previous_percentage_change'] !== null));
+    usort($cmpMovers, static fn ($a, $b) => abs((float) $b['previous_percentage_change']) <=> abs((float) $a['previous_percentage_change']));
+    $cmpMovers = array_slice($cmpMovers, 0, 6);
+    $cmpMaxPct = $cmpMovers === [] ? 1 : max(1, ...array_map(static fn ($r) => abs((float) $r['previous_percentage_change']), $cmpMovers));
+    $cmpShare = static fn (int $n) => $cmpCompared > 0 ? ' (' . number_format(100 * $n / $cmpCompared, 1, ',', '.') . '%)' : '';
+    ?>
+    <?= ov_kpi_strip([
+        ['label' => 'Số đối tượng tăng so với kỳ trước', 'value' => count($cmpUp), 'sub' => $cmpCompared > 0 ? 'Trên ' . $cmpCompared . ' đối tượng so sánh được' : 'Chưa có kỳ trước để so sánh', 'icon' => 'chart', 'tone' => 'red'],
+        ['label' => 'Số đối tượng vượt mức chuẩn', 'value' => $cmpOverBase, 'sub' => 'Tiêu thụ cao hơn baseline', 'icon' => 'alert-triangle', 'tone' => 'amber'],
+        ['label' => 'Số đối tượng giảm so với kỳ trước', 'value' => count($cmpDown), 'icon' => 'check', 'tone' => 'green'],
+        ['label' => 'Chi phí kỳ này (tham khảo)', 'value' => $cmpCostN > 0 ? money_vnd((string) round($cmpCost, 2)) : '—', 'value_html' => $cmpCostN > 0 ? '<span class="is-text">' . e(money_vnd((string) round($cmpCost, 2))) . '</span>' : '—', 'sub' => $cmpCostDelta === null ? 'Tổng các đối tượng có bản tính' : (($cmpCostDelta >= 0 ? '▲ +' : '▼ ') . number_format($cmpCostDelta, 1, ',', '.') . '% so với kỳ trước'), 'icon' => 'calculator', 'tone' => 'blue'],
+    ]) ?>
+    <?php if ($cmpMovers !== []): ?>
+    <div class="cmp-ov-grid">
+        <section class="ovk-panel">
+            <h2><?= dss_ui_icon('chart-bars') ?> Top biến động <small>so với kỳ trước</small></h2>
+            <ul class="cmp-movers">
+                <?php foreach ($cmpMovers as $r): $pv = (float) $r['previous_percentage_change']; ?>
+                <li><span><?= e($r['scope_label']) ?></span><i><em class="<?= $pv >= 0 ? 'is-up' : 'is-down' ?>" style="width:<?= max(2, (int) round(100 * abs($pv) / $cmpMaxPct)) ?>%"></em></i><b class="<?= $pv >= 0 ? 'is-up' : 'is-down' ?>"><?= e(pct_text($r['previous_percentage_change'])) ?></b></li>
+                <?php endforeach; ?>
+            </ul>
+        </section>
+        <section class="ovk-panel">
+            <h2><?= dss_ui_icon('info') ?> Tổng quan so sánh</h2>
+            <div class="cmp-summary">
+                <div class="is-up"><span><?= dss_ui_icon('chart') ?></span><small>Tăng tiêu thụ</small><b><?= count($cmpUp) ?> đối tượng<?= e($cmpShare(count($cmpUp))) ?></b><em>Cao hơn kỳ trước</em></div>
+                <div class="is-down"><span><?= dss_ui_icon('check') ?></span><small>Giảm tiêu thụ</small><b><?= count($cmpDown) ?> đối tượng<?= e($cmpShare(count($cmpDown))) ?></b><em>Thấp hơn kỳ trước</em></div>
+                <div class="is-warn"><span><?= dss_ui_icon('target') ?></span><small>So với mức chuẩn</small><b><?= $cmpOverBase ?> vượt mức chuẩn</b><em>Cần kiểm tra, đánh giá nguyên nhân</em></div>
+            </div>
+        </section>
+    </div>
+    <?php endif; ?>
+
     <div class="cmp-data-card">
         <div class="table-wrap cmp-table-wrap">
             <table class="data-table cmp-table">

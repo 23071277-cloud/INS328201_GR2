@@ -44,7 +44,7 @@ class UserController extends BaseController
 
     public function store(): void
     {
-        $input = ['username' => Request::postString('username'), 'full_name' => Request::postString('full_name'), 'role' => Request::postString('role')];
+        $input = ['username' => Request::postString('username'), 'full_name' => Request::postString('full_name'), 'email' => Request::postString('email'), 'role' => Request::postString('role')];
         try {
             $id = $this->service->create($input, Request::postRawString('password'), Request::postRawString('password_confirmation'));
             Flash::success('Đã tạo tài khoản. Hãy giao mật khẩu khởi tạo cho người dùng qua kênh riêng.');
@@ -64,7 +64,7 @@ class UserController extends BaseController
     public function update(string $id): void
     {
         $userId = $this->routeId($id);
-        $input = ['full_name' => Request::postString('full_name'), 'role' => Request::postString('role')];
+        $input = ['full_name' => Request::postString('full_name'), 'email' => Request::postString('email'), 'role' => Request::postString('role')];
         try {
             $this->service->update($userId, $input, Request::postString('version_token'));
             Flash::success('Đã cập nhật tài khoản. Vai trò mới có hiệu lực từ request kế tiếp của người dùng.');

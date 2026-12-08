@@ -134,8 +134,11 @@ class BillingConfirmationService extends BaseService
             if ($period === null) {
                 throw ValidationException::withMessage('Kỳ không tồn tại.');
             }
-            if ($period['status'] === 'da_khoa') {
-                throw ValidationException::withMessage('Kỳ đã khóa — không thể thay đổi bản tính.');
+            if (!BillingPeriodRepository::acceptsReadings($period)) {
+                $message = $period['status'] === 'da_khoa'
+                    ? 'Kỳ đã khóa — không thể thay đổi bản tính.'
+                    : 'Kỳ này không ở trạng thái cho phép thay đổi bản tính.';
+                throw ValidationException::withMessage($message);
             }
 
             $done = [];
@@ -184,8 +187,11 @@ class BillingConfirmationService extends BaseService
             throw ValidationException::withMessage('Bản tính không tồn tại.');
         }
         $period = $this->periods->findForUpdate((int) $plain['billing_period_id']);
-        if ($period['status'] === 'da_khoa') {
-            throw ValidationException::withMessage('Kỳ đã khóa — không thể thay đổi bản tính.');
+        if ($period === null || !BillingPeriodRepository::acceptsReadings($period)) {
+            $message = ($period['status'] ?? '') === 'da_khoa'
+                ? 'Kỳ đã khóa — không thể thay đổi bản tính.'
+                : 'Kỳ này không ở trạng thái cho phép thay đổi bản tính.';
+            throw ValidationException::withMessage($message);
         }
         $charge = $this->charges->findForUpdate($chargeId);
         if ($token !== BillingCalculationService::versionToken($charge)) {

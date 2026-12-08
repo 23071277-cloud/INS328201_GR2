@@ -23,6 +23,7 @@ class ConsumptionAnalyticsRepository extends BaseRepository
             'apartment' => 'a.id',
             'zone' => 'a.zone_id',
             'building' => 'a.building_id',
+            'all_buildings' => '1',
             default => throw new InvalidArgumentException('scope_type không hợp lệ'),
         };
     }
@@ -44,10 +45,14 @@ class ConsumptionAnalyticsRepository extends BaseRepository
             "SELECT {$expr} AS scope_id,
                     COALESCE(SUM(CASE WHEN r.status = 'da_xac_nhan' THEN r.consumption ELSE 0 END), 0) AS confirmed_sum,
                     SUM(r.status = 'da_xac_nhan') AS confirmed_count,
-                    SUM(r.status = 'nhap') AS draft_count,
+                    SUM(r.status = 'nhap' AND COALESCE((SELECT l.action FROM audit_logs l
+                        WHERE l.entity_type = 'meter_reading' AND l.entity_id = CAST(r.id AS CHAR) COLLATE utf8mb4_general_ci
+                          AND l.action IN ('CREATE_METER_READING','UPDATE_METER_READING','SUBMIT_METER_READING','RESUBMIT_METER_READING','APPROVE_METER_READING','RETURN_METER_READING')
+                        ORDER BY l.id DESC LIMIT 1), '') <> 'RETURN_METER_READING') AS draft_count,
                     SUM(r.is_meter_changed = 1) AS changed_count
              FROM meter_readings r
-             JOIN meters m ON m.id = r.meter_id
+             JOIN billing_periods p ON p.id = r.billing_period_id
+             JOIN meters m ON m.id = r.meter_id AND " . BillingPeriodRepository::METER_ELIGIBILITY_SQL . "
              JOIN apartments a ON a.id = m.apartment_id
              WHERE r.billing_period_id = :p AND m.utility_type = :u{$filter} AND {$expr} IS NOT NULL
              GROUP BY {$expr}",
@@ -78,9 +83,11 @@ class ConsumptionAnalyticsRepository extends BaseRepository
         }
         $rows = $this->fetchAllQuery(
             "SELECT {$expr} AS scope_id, COUNT(*) AS n
-             FROM meters m JOIN apartments a ON a.id = m.apartment_id
-             WHERE m.status = 'hoat_dong' AND a.status = 'hoat_dong' AND m.utility_type = :u{$filter} AND {$expr} IS NOT NULL
-               AND NOT EXISTS (SELECT 1 FROM meter_readings r WHERE r.meter_id = m.id AND r.billing_period_id = :p)
+             FROM billing_periods p
+             JOIN meters m ON " . BillingPeriodRepository::METER_ELIGIBILITY_SQL . "
+             JOIN apartments a ON a.id = m.apartment_id
+             WHERE p.id = :p AND m.utility_type = :u{$filter} AND {$expr} IS NOT NULL
+               AND NOT EXISTS (SELECT 1 FROM meter_readings r WHERE r.meter_id = m.id AND r.billing_period_id = p.id)
              GROUP BY {$expr}",
             $params
         );

@@ -11,7 +11,7 @@ declare(strict_types=1);
  * Role hợp lệ: 'bql', 'ky_thuat', 'ke_toan' - đúng 3 vai trò của tài liệu nghiệp vụ (FR-01; J-01 đã chốt, không có Admin).
  *
  * STEP 15: users.* / audit_logs.* / system_parameters.* là route thật (thay các khoá
- * placeholder users.create/update/deactivate, audit-logs.view, settings.* của STEP 4).
+ * placeholder users.create/update/deactivate, audit-logs.view, settings.* cá»§a STEP 4).
  */
 return [
     'dashboard.view'   => ['bql', 'ky_thuat', 'ke_toan'],
@@ -67,7 +67,7 @@ return [
     'meters.deactivate' => ['bql'],
 
     // FN-02.06 Phương tiện gửi xe - 2.3 CHƯA có dòng; tài liệu "[ĐX] BQL hoặc Kế toán"
-    // -> [NEED BA CONFIRMATION J-02]; tạm chỉ BQL sửa
+    // -> [NEED BA CONFIRMATION J-02]; táº¡m chá»‰ BQL sá»­a
     'vehicles.view'   => ['bql', 'ky_thuat', 'ke_toan'],
     'vehicles.update' => ['bql'],
 
@@ -99,23 +99,23 @@ return [
     // FN-04 Kỳ ghi chỉ số & chỉ số công tơ (STEP 8) - [TL] 2.3 dòng "Chỉ số công tơ":
     //   Kỹ thuật Create/View/Update (trước khi khoá kỳ); BQL View/Approve; Kế toán View.
     // Tạo kỳ: tài liệu chưa nói ai (J-10, [ĐX] "BQL hoặc Kế toán") -> [ASSUMPTION J-10] BQL.
-    // Import thuộc quyền nhập chỉ số của Kỹ thuật (FR-04).
+    // Import thuá»™c quyá»n nháº­p chá»‰ sá»‘ cá»§a Ká»¹ thuáº­t (FR-04).
     // ------------------------------------------------------------------
     'billing_periods.view'   => ['bql', 'ky_thuat', 'ke_toan'],
     'billing_periods.create' => ['bql'], // [ASSUMPTION J-10]
 
     'meter_readings.view'    => ['bql', 'ky_thuat', 'ke_toan'],
     'meter_readings.create'  => ['ky_thuat'],
-    'meter_readings.update'  => ['ky_thuat'], // trước khi khoá kỳ; sửa bản đã duyệt -> Nháp [ASSUMPTION J-13]
+    'meter_readings.update'  => ['ky_thuat', 'bql'], // tr??c khi kho? k?; s?a b?n ?? duy?t -> Nh?p [ASSUMPTION J-13]
     'meter_readings.import'  => ['ky_thuat'],
-    'meter_readings.approve' => ['bql'],      // "Trả lại" BLOCKED (B6/J-13)
+    'meter_readings.approve' => ['bql'],      // BQL duyệt hoặc trả lại chỉ số; Kỹ thuật không được duyệt.
 
     // ------------------------------------------------------------------
     // FN-05 Tính tiêu thụ, chi phí & chốt kỳ (STEP 9) - [TL] 2.3 dòng "Tính phí / phiếu thu":
     //   Kế toán Create/View/Update trước khoá kỳ; BQL View, Approve. Kỹ thuật: 2.3 không có quyền
     //   (chỉ "nhận dữ liệu trả lại" [ĐX] -> hiển thị danh sách bị trả lại trên trang kỳ, không kèm tiền).
     // Tính phí theo lệnh của Kế toán [ASSUMPTION J-14]. BQL duyệt sau xác nhận: TUỲ CHỌN [ASSUMPTION A-13,
-    //   NEED BA CONFIRMATION J-18]. Khoá kỳ: [ASSUMPTION J-10] Kế toán ([ĐX] FN-05.07). Mở lại: chỉ BQL [TL].
+    //   NEED BA CONFIRMATION J-18]. Kế toán chuẩn bị/kiểm tra; chỉ BQL khóa và mở lại kỳ.
     // ------------------------------------------------------------------
     'billing.view'        => ['bql', 'ke_toan'],
     'billing_adjustments.view' => ['bql', 'ke_toan'],
@@ -123,11 +123,11 @@ return [
     'billing_adjustments.decide' => ['bql'],
     'billing.calculate'   => ['ke_toan'],              // [ASSUMPTION J-14]
     'billing.confirm'     => ['ke_toan'],              // xác nhận + trả lại (UC-03)
-    'billing.update_debt' => ['ke_toan'],              // chỉ nợ cũ [ASSUMPTION A-15 - J-09]
-    'billing.approve'     => ['bql'],                  // tuỳ chọn [J-18]
+    'billing.update_debt' => ['ke_toan'],              // chá»‰ ná»£ cÅ© [ASSUMPTION A-15 - J-09]
+    'billing.approve'     => ['bql'],                  // tuá»³ chá»n [J-18]
     'cost_allocation.view' => ['bql', 'ke_toan'],
 
-    'billing_periods.lock'   => ['ke_toan'],           // [ASSUMPTION J-10]
+    'billing_periods.lock'   => ['bql'],
     'billing_periods.reopen' => ['bql'],               // [TL] 2.3
 
     // ------------------------------------------------------------------
@@ -166,13 +166,16 @@ return [
 
     // ------------------------------------------------------------------
     // FN-08 Khuyến nghị (STEP 12) - 2.3 KHÔNG có dòng (J-02). [ĐX] FN-08.01: BQL quản lý rule.
-    // [TL] T2 2.1: BQL xem khuyến nghị. Kế toán xem chỉ [SL]; Kỹ thuật không có nguồn -> KHÔNG tự mở.
-    // Sinh khuyến nghị do BQL bấm [ASSUMPTION T3].
+    // [TL] T2 2.1: BQL xem khuy?n ngh?. K? to?n xem ch? [SL]; K? thu?t kh?ng c? ngu?n -> KH?NG t? m?.
+    // Sinh khuyáº¿n nghá»‹ do BQL báº¥m [ASSUMPTION T3].
     // ------------------------------------------------------------------
     'recommendation_rules.view'   => ['bql'],
     'recommendation_rules.manage' => ['bql'],
     'recommendations.view'        => ['bql'],
     'recommendations.generate'    => ['bql'],
+    'recommendations.decide'      => ['bql'],
+    'recommendation_actions.create' => ['bql'],
+    'recommendation_actions.update' => ['bql', 'ky_thuat'],
 
     // ------------------------------------------------------------------
     // FN-09 Dashboard & báo cáo (STEP 13) - [TL] 2.3: Dashboard BQL View/Export, Kế toán View/Export, Kỹ thuật View giới hạn;
@@ -180,6 +183,8 @@ return [
     // Từng khối dashboard/report còn kiểm quyền sẵn có (billing.view, comparisons.view, alerts.view, recommendations.view,
     //   residents.view) -> Kỹ thuật không thấy tiền / baseline / khuyến nghị / họ tên.
     // ------------------------------------------------------------------
+    // Read-only work calendar: accounting has no entitled technical-task source.
+    'work_calendar.view' => ['bql', 'ky_thuat'],
     'dashboard.decision' => ['bql', 'ke_toan', 'ky_thuat'],
     'bills.view'         => ['ke_toan', 'bql'],
 
@@ -187,7 +192,7 @@ return [
     // người xuất phiếu (Kế toán, BQL) được gửi / xem hộp thư đi; Kỹ thuật không.
     'email_notifications.send' => ['ke_toan', 'bql'],
     'email_notifications.view' => ['ke_toan', 'bql'],
-    // Gửi phiếu phí qua Zalo (ZNS): cùng người được gửi / xem email
+    // G?i phi?u ph? qua Zalo (ZNS): c?ng ng??i ???c g?i / xem email
     'zalo_notifications.send' => ['ke_toan', 'bql'],
     'zalo_notifications.view' => ['ke_toan', 'bql'],
     // Payment module: xem trạng thái / dashboard thanh toán; Kế toán xử lý giao dịch cần kiểm tra (Mock Bank là ứng dụng độc lập - không có quyền trong Energy DSS)
@@ -195,6 +200,11 @@ return [
     'payments.review'    => ['ke_toan'],
     'reports.view'       => ['bql', 'ke_toan', 'ky_thuat'],
     'reports.export'     => ['bql', 'ke_toan'],
+    'reports.ai_view'    => ['bql'],
+    'reports.ai_create'  => ['bql'],
 
     // FN-10: không thuộc phạm vi.
+
+    // Energy AI Assistant: ca 3 vai tro duoc dung; quyen doc du lieu kiem lai o tung cong cu.
+    'assistant.use' => ['bql', 'ky_thuat', 'ke_toan'],
 ];

@@ -9,6 +9,7 @@ use App\Core\Flash;
 use App\Core\Request;
 use App\Core\ValidationException;
 use App\Services\AlertEvaluationService;
+use App\Services\BuildingAnomalyEvaluationService;
 use App\Services\AlertRuleService;
 use App\Services\BillingPeriodService;
 
@@ -36,15 +37,25 @@ class AlertRuleController extends BaseController
         $periods = (new BillingPeriodService())->options();
         $periodId = $this->filters(['period_id'])['period_id'];
         $dry = null;
+        $buildingDry = null;
         if (ctype_digit($periodId)) {
             try {
                 $dry = (new AlertEvaluationService())->evaluatePeriod((int) $periodId, (int) $rule['id'], true);
+                $buildingDry = (new BuildingAnomalyEvaluationService())->dryRun((int) $periodId, (int) $rule['id']);
             } catch (ValidationException $e) {
                 Flash::error($e->getMessage());
             }
         }
 
-        $this->view('alert_rules.show', ['title' => 'Quy tắc ngưỡng #' . $rule['id'], 'r' => $rule, 'periods' => $periods, 'periodId' => $periodId, 'dry' => $dry]);
+        $this->view('alert_rules.show', [
+            'title' => 'Quy tắc ngưỡng #' . $rule['id'],
+            'r' => $rule,
+            'periods' => $periods,
+            'periodId' => $periodId,
+            'dry' => $dry,
+            'buildingDry' => $buildingDry,
+            'buildingAlertStorageReady' => (new \App\Repositories\AlertRepository())->buildingScopeStorageReady(),
+        ]);
     }
 
     public function create(): void

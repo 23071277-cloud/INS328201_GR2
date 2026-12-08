@@ -17,6 +17,18 @@ final class Schema
     /** @var array<string,bool> */
     private static array $cache = [];
 
+    /**
+     * L-03: ghi nhớ trong request các bảng/cột ĐÃ thấy có (theo tên DB). Kết quả "không có" không ghi nhớ,
+     * để bảng/cột vừa được tạo (migration, DB test) vẫn được nhận ra ở lần hỏi sau.
+     * @var array<string,true>
+     */
+    private static array $present = [];
+
+    private static function dbName(): string
+    {
+        return (string) Database::connection()->query('SELECT DATABASE()')->fetchColumn();
+    }
+
     public static function isV2(): bool
     {
         $db = Database::connection();
@@ -28,5 +40,66 @@ final class Schema
         }
 
         return self::$cache[$name];
+    }
+
+    public static function hasColumn(string $table, string $column): bool
+    {
+        if (!preg_match('/^[a-zA-Z0-9_]+$/', $table) || !preg_match('/^[a-zA-Z0-9_]+$/', $column)) {
+            throw new \InvalidArgumentException('Invalid schema identifier.');
+        }
+        $key = self::dbName() . '|c|' . $table . '.' . $column;
+        if (isset(self::$present[$key])) {
+            return true;
+        }
+        $stmt = Database::connection()->prepare(
+            'SELECT COUNT(*) FROM information_schema.COLUMNS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :table AND COLUMN_NAME = :column'
+        );
+        $stmt->execute(['table' => $table, 'column' => $column]);
+        $found = (int) $stmt->fetchColumn() > 0;
+        if ($found) {
+            self::$present[$key] = true;
+        }
+
+        return $found;
+    }
+
+    public static function hasTable(string $table): bool
+    {
+        if (!preg_match('/^[a-zA-Z0-9_]+$/', $table)) {
+            throw new \InvalidArgumentException('Invalid schema identifier.');
+        }
+        $key = self::dbName() . '|t|' . $table;
+        if (isset(self::$present[$key])) {
+            return true;
+        }
+        $stmt = Database::connection()->prepare(
+            'SELECT COUNT(*) FROM information_schema.TABLES
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :table'
+        );
+        $stmt->execute(['table' => $table]);
+        $found = (int) $stmt->fetchColumn() > 0;
+        if ($found) {
+            self::$present[$key] = true;
+        }
+
+        return $found;
+    }
+    public static function hasUniqueIndex(string $table, string $index, array $columns): bool
+    {
+        if (!preg_match('/^[a-zA-Z0-9_]+$/', $table) || !preg_match('/^[a-zA-Z0-9_]+$/', $index)) {
+            throw new \InvalidArgumentException('Invalid schema identifier.');
+        }
+        $stmt = Database::connection()->prepare(
+            'SELECT GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX) AS indexed_columns, MIN(NON_UNIQUE) AS non_unique
+             FROM information_schema.STATISTICS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :table AND INDEX_NAME = :index'
+        );
+        $stmt->execute(['table' => $table, 'index' => $index]);
+        $row = $stmt->fetch();
+
+        return $row !== false
+            && (int) ($row['non_unique'] ?? 1) === 0
+            && explode(',', (string) ($row['indexed_columns'] ?? '')) === $columns;
     }
 }

@@ -1,0 +1,155 @@
+/* Energy DSS Hybrid v2 — Period Control Center (approved concept 2).
+   Presentation only: all actions, permissions, filters and data come from the original view. */
+body.hybrid-v2:has(.hv-period-page) .app-content {
+    max-width: none;
+    background: #f4f7fb;
+    padding: 20px 25px 52px;
+}
+.hybrid-v2 .hv-period-page {
+    width: 100%; max-width: 1600px; margin: 0 auto;
+    color: #1b3555; font-size: 13px;
+}
+/* The topbar already provides the page location. Retain the original breadcrumb in
+   the document for compatibility, but remove its duplicate visual presentation. */
+.hybrid-v2 .hv-period-page > .breadcrumb { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.hybrid-v2 .hv-period-page .hv-period-hero {
+    position: relative; isolation: isolate; overflow: hidden; display: flex;
+    align-items: center; justify-content: space-between; gap: 24px;
+    padding: 22px 22px; margin: 0 0 18px; min-height: 126px;
+    background: linear-gradient(110deg,#fff 18%,#f6faff 67%,#eaf3ff 100%);
+    border: 1px solid #dfe9f5; border-radius: 15px;
+    box-shadow: 0 4px 18px rgba(21,52,87,.035);
+}
+.hybrid-v2 .hv-period-page .hv-period-hero::after {
+    content: ""; position: absolute; z-index: -1; pointer-events: none;
+    right: 20%; bottom: 0; height: 90px; width: 230px; opacity: .75;
+    background: linear-gradient(0deg,rgba(198,221,250,.65),rgba(220,237,255,.1));
+    clip-path: polygon(0 100%,0 55%,10% 55%,10% 25%,20% 25%,20% 100%,24% 100%,24% 43%,38% 43%,38% 100%,43% 100%,43% 12%,57% 12%,57% 100%,62% 100%,62% 38%,73% 38%,73% 100%,78% 100%,78% 22%,91% 22%,91% 100%);
+}
+.hybrid-v2 .hv-period-page .hv-period-hero__identity { display: flex; gap: 16px; align-items: center; min-width: 0; z-index: 1; }
+.hybrid-v2 .hv-period-page .hv-period-hero__icon {
+    display: grid; place-items: center; width: 58px; height: 58px; flex: 0 0 58px;
+    background: #e7f1ff; border-radius: 14px; color: #1968bd;
+}
+.hybrid-v2 .hv-period-page .hv-period-hero__icon .ui-icon { width: 29px; height: 29px; }
+.hybrid-v2 .hv-period-page .hv-period-hero__copy { min-width: 0; }
+.hybrid-v2 .hv-period-page .hv-period-hero .page-title {
+    font-size: clamp(23px,2.2vw,31px); font-weight: 800; color: #112b4e;
+    line-height: 1.18; margin: 0 0 8px; letter-spacing: -.03em;
+}
+.hybrid-v2 .hv-period-page .hv-period-hero__status { display: inline-flex; margin: 0 0 6px; }
+.hybrid-v2 .hv-period-page .hv-period-hero__status .badge { border-radius: 100px; }
+.hybrid-v2 .hv-period-page .hv-period-hero .page-subtitle { color: #617b9d; font-size: 12px; line-height: 1.55; margin: 0; }
+.hybrid-v2 .hv-period-page .hv-period-hero .page-head__actions {
+    display: flex; flex: 0 1 850px; min-width: 0; align-items: center;
+    gap: 8px; justify-content: flex-end; flex-wrap: wrap; z-index: 1;
+}
+.hybrid-v2 .hv-period-page .hv-period-hero .page-head__actions .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    min-height: 41px; padding: 9px 12px; border-radius: 8px;
+    background: #fff; border: 1px solid #d4e2f1; color: #23558d;
+    font-size: 12px; font-weight: 750; white-space: nowrap;
+}
+.hybrid-v2 .hv-period-page .hv-period-hero .page-head__actions .btn--primary { color: #fff; background: #155ea9; border-color: #155ea9; }
+.hybrid-v2 .hv-period-page .hv-period-hero .page-head__actions .btn--danger { color: #fff; background: #c84054; border-color: #c84054; }
+.hybrid-v2 .hv-period-page .hv-period-hero .page-head__actions .btn:hover:not([aria-disabled="true"]):not(:disabled) { box-shadow: 0 3px 9px rgba(10,64,117,.12); }
+.hybrid-v2 .hv-period-page .hv-period-hero .page-head__actions .ui-icon { width: 16px; height: 16px; }
+.hybrid-v2 .hv-period-page .hv-period-hero .page-head__actions [aria-disabled="true"] { opacity: .58; cursor: not-allowed; }
+/* Six compact meter states in the approved 3x2 visual grid. */
+.hybrid-v2 .hv-period-page .period-meter-stats.hv-period-metrics {
+    display: grid; grid-template-columns: repeat(3,minmax(0,1fr));
+    gap: 14px; margin: 0 0 18px;
+}
+.hybrid-v2 .hv-period-page .hv-period-metric {
+    display: flex; align-items: flex-start; min-width: 0; gap: 13px; position: relative;
+    background: #fff; border: 1px solid #e0eaf5; border-radius: 12px;
+    padding: 17px 17px 16px; min-height: 110px;
+    box-shadow: 0 3px 13px rgba(21,52,87,.035);
+    --hv-meter-accent: #2475c6; --hv-meter-soft: #e7f1ff;
+}
+.hybrid-v2 .hv-period-page .hv-period-metric--pending { --hv-meter-accent: #728cd9; --hv-meter-soft: #eef0ff; }
+.hybrid-v2 .hv-period-page .hv-period-metric--draft { --hv-meter-accent: #4f88c9; --hv-meter-soft: #eaf3fd; }
+.hybrid-v2 .hv-period-page .hv-period-metric--review { --hv-meter-accent: #d68d35; --hv-meter-soft: #fff3e7; }
+.hybrid-v2 .hv-period-page .hv-period-metric--returned { --hv-meter-accent: #0fa781; --hv-meter-soft: #e6f8f1; }
+.hybrid-v2 .hv-period-page .hv-period-metric--confirmed { --hv-meter-accent: #11a578; --hv-meter-soft: #e5f8f1; }
+.hybrid-v2 .hv-period-page .hv-period-metric__icon {
+    flex: 0 0 43px; width: 43px; height: 43px; display: grid;
+    place-items: center; background: var(--hv-meter-soft); color: var(--hv-meter-accent);
+    border-radius: 11px;
+}
+.hybrid-v2 .hv-period-page .hv-period-metric__icon .ui-icon { width: 22px; height: 22px; }
+.hybrid-v2 .hv-period-page .hv-period-metric__body { flex: 1; min-width: 0; }
+.hybrid-v2 .hv-period-page .hv-period-metric h2 { font-size: 12px; color: #54708e; font-weight: 730; margin: 0 0 5px; line-height: 1.4; }
+.hybrid-v2 .hv-period-page .hv-period-metric strong { font-size: 29px; line-height: 1.05; letter-spacing: -.025em; color: #102d50; font-weight: 820; overflow-wrap: anywhere; }
+.hybrid-v2 .hv-period-page .hv-period-metric__progress { margin-top: 13px; height: 6px; background: #e6edf6; border-radius: 100px; overflow: hidden; }
+.hybrid-v2 .hv-period-page .hv-period-metric__progress > span { display: block; height: 100%; background: var(--hv-meter-accent); border-radius: inherit; }
+.hybrid-v2 .hv-period-page .hv-period-metric > small { margin-top: auto; padding-bottom: 1px; color: var(--hv-meter-accent); font-size: 11px; font-weight: 800; white-space: nowrap; }
+/* Original meter list and its GET filter, not a fabricated export / pagination feature. */
+.hybrid-v2 .hv-period-page .hv-period-meter-panel {
+    border-radius: 13px; overflow: hidden; padding: 0;
+    background: #fff; border: 1px solid #e0eaf5; box-shadow: 0 3px 13px rgba(21,52,87,.04);
+}
+.hybrid-v2 .hv-period-page .hv-period-meter-panel .panel__head {
+    padding: 16px 18px; margin: 0; display: flex; align-items: center;
+    justify-content: space-between; flex-wrap: wrap; gap: 12px; border-bottom: 1px solid #e8eff7;
+}
+.hybrid-v2 .hv-period-page .hv-period-meter-panel .panel__title { display: flex; align-items: center; gap: 8px; color: #15395e; font-size: 16px; font-weight: 800; margin: 0; }
+.hybrid-v2 .hv-period-page .hv-period-meter-heading__icon { display: inline-grid; place-items: center; width: 34px; height: 34px; background: #e9f3ff; border-radius: 9px; color: #216eb8; }
+.hybrid-v2 .hv-period-page .hv-period-meter-heading__icon .ui-icon { width: 19px; height: 19px; }
+.hybrid-v2 .hv-period-page .hv-period-meter-heading__count { padding: 2px 8px; font-size: 12px; color: #245b91; background: #e7f1fc; border-radius: 100px; }
+.hybrid-v2 .hv-period-page .period-meter-filter { margin: 0; display: flex; align-items: center; gap: 9px; }
+.hybrid-v2 .hv-period-page .period-meter-filter label { font-size: 12px; font-weight: 740; color: #4d6887; }
+.hybrid-v2 .hv-period-page .period-meter-filter select { width: 178px; min-height: 39px; border: 1px solid #d6e4f3; border-radius: 8px; color: #284e78; background: #fff; }
+.hybrid-v2 .hv-period-page .hv-period-meter-panel .table-wrap { margin: 0 15px; border: 1px solid #e3ebf5; border-radius: 9px; max-width: calc(100% - 30px); overflow-x: auto; }
+.hybrid-v2 .hv-period-page .hv-period-meter-panel .data-table { min-width: 760px; }
+.hybrid-v2 .hv-period-page .hv-period-meter-panel .data-table th {
+    padding: 12px 14px; font-size: 11px; font-weight: 750;
+    color: #617c9c; background: #f2f7fc; border-bottom: 1px solid #dce8f4;
+}
+.hybrid-v2 .hv-period-page .hv-period-meter-panel .data-table td {
+    padding: 12px 14px; vertical-align: middle; border-bottom: 1px solid #edf2f8;
+    color: #36516f; font-size: 12px;
+}
+.hybrid-v2 .hv-period-page .hv-period-meter-panel .data-table td strong { color: #183658; font-weight: 770; }
+.hybrid-v2 .hv-period-page .hv-period-meter-panel .data-table td small { display: block; font-size: 11px; color: #7289a5; margin-top: 2px; }
+.hybrid-v2 .hv-period-page .hv-period-meter-panel .data-table .actions { white-space: nowrap; }
+.hybrid-v2 .hv-period-page .hv-period-meter-panel .data-table .actions a { color: #165fa7; font-size: 12px; font-weight: 750; }
+.hybrid-v2 .hv-period-page .hv-period-meter-panel .data-table tbody tr:hover { background: #f7faff; }
+.hybrid-v2 .hv-period-page .hv-period-utility { display: inline-flex; align-items: center; gap: 6px; color: #3d5878; font-weight: 680; }
+.hybrid-v2 .hv-period-page .hv-period-utility .ui-icon { width: 15px; height: 15px; color: #e6a22a; }
+.hybrid-v2 .hv-period-page .hv-period-utility--nuoc .ui-icon { color: #1784c4; }
+.hybrid-v2 .hv-period-page .period-meter-panel .badge { border-radius: 50px; padding: 4px 10px; font-size: 11px; }
+.hybrid-v2 .hv-period-page .hv-period-meter-note { margin: 0; padding: 14px 18px; color: #8196ad; font-size: 11px; }
+.hybrid-v2 .hv-period-page .hv-period-support-panel { margin-top: 17px; border: 1px solid #e0eaf5; border-radius: 13px; box-shadow: 0 3px 13px rgba(21,52,87,.035); }
+@media(max-width:1280px) {
+    .hybrid-v2 .hv-period-page .hv-period-hero { align-items: flex-start; flex-wrap: wrap; }
+    .hybrid-v2 .hv-period-page .hv-period-hero .page-head__actions { flex-basis: 100%; justify-content: flex-start; }
+}
+@media(max-width:1050px) {
+    .hybrid-v2 .hv-period-page .period-meter-stats.hv-period-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media(max-width:700px) {
+    body.hybrid-v2:has(.hv-period-page) .app-content { padding: 13px 12px 36px; }
+    .hybrid-v2 .hv-period-page .hv-period-hero { padding: 17px 15px; }
+    .hybrid-v2 .hv-period-page .hv-period-hero__identity { align-items: flex-start; }
+    .hybrid-v2 .hv-period-page .hv-period-hero__icon { flex-basis: 46px; width: 46px; height: 46px; }
+    .hybrid-v2 .hv-period-page .hv-period-hero__icon .ui-icon { width: 24px; height: 24px; }
+    .hybrid-v2 .hv-period-page .hv-period-hero .page-head__actions { width: 100%; }
+    .hybrid-v2 .hv-period-page .hv-period-hero .page-head__actions .btn { flex: 1 1 145px; }
+    .hybrid-v2 .hv-period-page .period-meter-stats.hv-period-metrics { gap: 10px; }
+    .hybrid-v2 .hv-period-page .hv-period-metric { padding: 13px; gap: 9px; }
+    .hybrid-v2 .hv-period-page .hv-period-metric__icon { width: 35px; height: 35px; flex-basis: 35px; }
+    .hybrid-v2 .hv-period-page .hv-period-metric strong { font-size: 25px; }
+    .hybrid-v2 .hv-period-page .hv-period-meter-panel .panel__head { align-items: flex-start; }
+    .hybrid-v2 .hv-period-page .period-meter-filter { margin-left: 0; width: 100%; justify-content: space-between; }
+}
+@media(max-width:480px) {
+    .hybrid-v2 .hv-period-page .period-meter-stats.hv-period-metrics { grid-template-columns: 1fr; }
+    .hybrid-v2 .hv-period-page .hv-period-hero__identity { flex-direction: column; }
+}
+@media print {
+    .hybrid-v2 .hv-period-page .hv-period-hero { border: 0; background: #fff; }
+    .hybrid-v2 .hv-period-page .hv-period-hero .page-head__actions,
+    .hybrid-v2 .hv-period-page .period-meter-filter { display: none; }
+    .hybrid-v2 .hv-period-page .period-meter-stats.hv-period-metrics { grid-template-columns: repeat(3,1fr); }
+}

@@ -1,0 +1,93 @@
+
+/* Energy & Utility DSS — Billing Calculation Workspace / Hybrid v2.
+   Scoped to the billing period page: no shared layout or business changes. */
+body.hybrid-v2:has(.hv-billing) .app-content{max-width:none!important;padding:20px 24px 54px!important;background:#f4f7fb!important}
+.hybrid-v2 .hv-billing{--hb-text:#142f53;--hb-muted:#7187a3;--hb-border:#dfe9f5;--hb-blue:#1464b5;max-width:1660px;margin:0 auto;color:var(--hb-text);font-size:12.5px;line-height:1.5}
+.hybrid-v2 .hv-billing *,.hybrid-v2 .hv-billing *::before,.hybrid-v2 .hv-billing *::after{box-sizing:border-box}
+.hybrid-v2 .hv-billing .ui-icon{width:18px;height:18px;flex-shrink:0}
+.hybrid-v2 .hv-billing :is(a,button,input,select,summary):focus-visible{outline:2px solid #2879d4;outline-offset:2px}
+.hybrid-v2 .hv-billing-hero,.hybrid-v2 .hv-billing-tabs,.hybrid-v2 .hv-billing-tools,.hybrid-v2 .hv-billing-stats,.hybrid-v2 .hv-billing-panel,.hybrid-v2 .hv-billing-readiness{border:1px solid var(--hb-border);border-radius:13px;background:#fff;box-shadow:0 3px 13px rgba(25,55,93,.035);margin-bottom:15px;min-width:0}
+.hybrid-v2 .hv-billing-hero{display:flex;align-items:center;justify-content:space-between;gap:17px;flex-wrap:wrap;padding:18px 20px;background:linear-gradient(115deg,#fff,#f7fbff 72%,#eaf4ff)}
+.hybrid-v2 .hv-billing-hero__main{display:flex;align-items:center;gap:15px;min-width:0;flex:1 1 350px}
+.hybrid-v2 .hv-billing-hero__icon{display:grid;place-items:center;width:63px;height:63px;flex:0 0 63px;background:#ffeaf0;color:#dc3d6a;border-radius:13px}
+.hybrid-v2 .hv-billing-hero__icon .ui-icon{width:31px;height:31px}
+.hybrid-v2 .hv-billing-hero h1{margin:0 0 9px;font-size:clamp(23px,2vw,29px);line-height:1.2;font-weight:800;letter-spacing:-.025em;color:#102a4e}
+.hybrid-v2 .hv-billing-hero__meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 17px;font-size:11px;color:#7188a4}
+.hybrid-v2 .hv-billing-hero__meta span{display:inline-flex;align-items:center;gap:4px}
+.hybrid-v2 .hv-billing-hero__meta .ui-icon{width:15px;height:15px;color:#7196bf}
+.hybrid-v2 .hv-billing-hero__meta strong{font-weight:760;color:#335477}
+.hybrid-v2 .hv-billing-hero__actions,.hybrid-v2 .hv-billing-panel__actions,.hybrid-v2 .hv-billing-mail__actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.hybrid-v2 .hv-billing .hv-billing-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:38px;padding:8px 12px;border-radius:8px;border:1px solid #d6e3f2;background:#fff;color:#22588e;font-size:11.5px;font-weight:750;text-decoration:none;cursor:pointer;white-space:nowrap;line-height:1.25}
+.hybrid-v2 .hv-billing .hv-billing-btn--primary{color:#fff;background:#135fb1;border-color:#135fb1}
+.hybrid-v2 .hv-billing .hv-billing-btn--danger{color:#fff;background:#cc4149;border-color:#cc4149}
+.hybrid-v2 .hv-billing .hv-billing-btn:hover:not(:disabled){filter:brightness(.96)}
+.hybrid-v2 .hv-billing-tabs{display:flex;align-items:center;overflow-x:auto;white-space:nowrap;padding:0 12px;gap:7px;scrollbar-width:thin}
+.hybrid-v2 .hv-billing-tabs a{display:inline-flex;align-items:center;gap:7px;min-height:51px;padding:10px 11px;color:#7086a1;border-bottom:3px solid transparent;font-size:11.5px;font-weight:700;text-decoration:none}
+.hybrid-v2 .hv-billing-tabs a:hover{background:#f5f9ff;color:#1765b2}
+.hybrid-v2 .hv-billing-tabs a.is-active{color:#1767b9;border-bottom-color:#1767b9}
+.hybrid-v2 .hv-billing-tools{padding:16px;display:grid;grid-template-columns:repeat(3,minmax(130px,1fr)) minmax(160px,1.4fr) auto auto;gap:11px;align-items:end}
+.hybrid-v2 .hv-billing-field{min-width:0}
+.hybrid-v2 .hv-billing-field label{display:block;margin-bottom:6px;font-size:11px;font-weight:740;color:#526d88}
+.hybrid-v2 .hv-billing :is(.hv-billing-field select,.hv-billing-field input,.hv-billing-selection select,.hv-billing-table-footer select){height:39px;min-height:39px;width:100%;border-radius:8px;border:1px solid #d7e4f2;color:#285070;background:#fff;padding:7px 10px;font-size:11.5px;min-width:0}
+.hybrid-v2 .hv-billing-field input::placeholder{color:#98a9bf}
+.hybrid-v2 .hv-billing-stats{padding:17px}
+.hybrid-v2 .hv-billing-stats h2,.hybrid-v2 .hv-billing-panel__head h2,.hybrid-v2 .hv-billing-mail h2{display:flex;align-items:center;gap:8px;margin:0;font-size:15px;font-weight:800;color:#1b3b64}
+.hybrid-v2 .hv-billing-stats h2 .ui-icon,.hybrid-v2 .hv-billing-panel__head h2 .ui-icon{color:#1766bb}
+.hybrid-v2 .hv-billing-stat-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin-top:14px}
+.hybrid-v2 .hv-billing-stat{display:flex;gap:11px;align-items:center;min-width:0;padding:13px;border:1px solid #e4ecf6;background:#f9fbfe;border-radius:10px}
+.hybrid-v2 .hv-billing-stat__icon{display:grid;place-items:center;flex:0 0 37px;width:37px;height:37px;border-radius:9px;color:#1966bf;background:#e7f0fd}
+.hybrid-v2 .hv-billing-stat--red .hv-billing-stat__icon{color:#d64950;background:#fff0ef}
+.hybrid-v2 .hv-billing-stat--green .hv-billing-stat__icon{color:#0b956e;background:#e6f8ef}
+.hybrid-v2 .hv-billing-stat div{min-width:0}
+.hybrid-v2 .hv-billing-stat div>span{display:block;font-size:11px;color:#7187a2;font-weight:700}
+.hybrid-v2 .hv-billing-stat strong{display:block;color:#122f56;margin-top:4px;line-height:1.15;font-size:clamp(19px,1.65vw,26px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.hybrid-v2 .hv-billing-stat-note{color:#8095ac;font-size:10.5px;margin:11px 0 0}
+.hybrid-v2 .hv-billing-panel{overflow:hidden}
+.hybrid-v2 .hv-billing-panel__head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:15px 17px;border-bottom:1px solid #e5edf7}
+.hybrid-v2 .hv-billing-count{color:#2869a4;background:#e6f1ff;border-radius:999px;padding:3px 9px;font-size:11px;font-weight:750}
+.hybrid-v2 .hv-billing-selection{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:9px 15px;border-bottom:1px solid #e9eff8;color:#6d829c;font-size:11px}
+.hybrid-v2 .hv-billing-selection input[type=checkbox],.hybrid-v2 .hv-billing-table input[type=checkbox],.hybrid-v2 .hv-billing-columns input[type=checkbox]{accent-color:#1469bb;width:15px;height:15px;vertical-align:middle}
+.hybrid-v2 .hv-billing-selection .hv-billing-btn{min-height:32px;padding:4px 10px}
+.hybrid-v2 .hv-billing-selection [data-bill-feedback]{color:#11835f}
+.hybrid-v2 .hv-billing-sort-label{margin-left:auto}
+.hybrid-v2 .hv-billing-selection select{max-width:210px;width:auto;min-height:33px;height:33px}
+.hybrid-v2 .hv-billing-table-scroll{width:100%;max-width:100%;overflow-x:auto}
+.hybrid-v2 .hv-billing-table{min-width:1440px;width:100%;border-collapse:collapse}
+.hybrid-v2 .hv-billing-table thead th{padding:11px 8px!important;background:#f2f7fd!important;color:#617998!important;font-size:10.5px!important;font-weight:750;white-space:nowrap}
+.hybrid-v2 .hv-billing-table tbody td{padding:11px 8px!important;color:#345471;font-size:11px!important;vertical-align:middle;border-bottom:1px solid #edf2f8}
+.hybrid-v2 .hv-billing-table tbody tr:hover td{background:#f8fbff!important}
+.hybrid-v2 .hv-billing-table tbody tr[hidden],.hybrid-v2 .hv-billing-table :is(td,th)[hidden]{display:none!important}
+.hybrid-v2 .hv-billing-table .num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.hybrid-v2 .hv-billing-table .hv-billing-apartment{font-weight:780;white-space:nowrap;color:#183d69}
+.hybrid-v2 .hv-billing-table .hv-billing-emphasis{font-weight:780;color:#153962}
+.hybrid-v2 .hv-billing-table .hv-billing-empty-money{color:#99a8bb}
+.hybrid-v2 .hv-billing-table .badge{padding:4px 7px;font-size:10px;line-height:1.35;border-radius:7px;white-space:nowrap}
+.hybrid-v2 .hv-billing-check{text-align:center;width:38px}
+.hybrid-v2 .hv-billing-actions{white-space:nowrap;text-align:right}
+.hybrid-v2 .hv-billing-actions a,.hybrid-v2 .hv-billing-calculate{display:inline-flex;align-items:center;gap:5px;color:#1366b7;background:#fff;border:1px solid #d7e5f4;border-radius:6px;padding:5px 7px;font-size:10.5px;font-weight:760;text-decoration:none;cursor:pointer}
+.hybrid-v2 .hv-billing-actions .ui-icon{width:14px;height:14px}
+.hybrid-v2 .hv-billing-actions .inline-form{display:inline-flex;margin:2px}
+.hybrid-v2 .hv-billing-reason{display:block;color:#a15f42;white-space:normal;max-width:190px;margin-top:4px}
+.hybrid-v2 .hv-billing-table-footer{display:flex;align-items:center;gap:8px;padding:13px 16px;flex-wrap:wrap;font-size:11.5px;color:#6b83a0}
+.hybrid-v2 .hv-billing-table-footer select{width:75px;min-height:34px;height:34px}
+.hybrid-v2 .hv-billing-table-footer [data-bill-counter]{margin-left:20px;margin-right:auto}
+.hybrid-v2 .hv-billing-pager,.hybrid-v2 .hv-billing-pager [data-bill-pages]{display:flex;gap:5px;align-items:center}
+.hybrid-v2 .hv-billing-pager button{height:32px;min-width:32px;display:inline-flex;justify-content:center;align-items:center;padding:4px 8px;border:1px solid #d6e3f2;border-radius:7px;color:#205d9a;background:#fff;font-weight:750;cursor:pointer}
+.hybrid-v2 .hv-billing-pager button.is-active{background:#145fb4;border-color:#145fb4;color:#fff}
+.hybrid-v2 .hv-billing-pager button:disabled{opacity:.43;cursor:not-allowed}
+.hybrid-v2 .hv-billing-footnote{margin:0;padding:0 16px 13px;font-size:10.5px;color:#8395aa}
+.hybrid-v2 .hv-billing-columns{position:relative}
+.hybrid-v2 .hv-billing-columns>summary{list-style:none;cursor:pointer}
+.hybrid-v2 .hv-billing-columns>summary::-webkit-details-marker{display:none}
+.hybrid-v2 .hv-billing-columns__menu{position:absolute;right:0;top:calc(100% + 5px);z-index:20;width:230px;max-height:320px;overflow-y:auto;padding:12px;background:#fff;border:1px solid #d9e5f3;border-radius:10px;box-shadow:0 10px 25px rgba(20,45,75,.16)}
+.hybrid-v2 .hv-billing-columns__menu label{display:block;padding:5px;color:#44627f;font-size:11.5px;cursor:pointer}
+.hybrid-v2 .hv-billing-readiness{padding:14px 17px}
+.hybrid-v2 .hv-billing-readiness>summary{cursor:pointer;font-weight:750;color:#275e95;display:flex;align-items:center;gap:7px}
+.hybrid-v2 .hv-billing-readiness .closing-checklist{margin:13px 0}
+.hybrid-v2 .hv-billing-mail{padding:17px}
+.hybrid-v2 .hv-billing-mail__actions{margin-top:12px;justify-content:flex-start}
+.hybrid-v2 .hv-billing-notice{margin-bottom:15px}
+@media(max-width:1300px){.hybrid-v2 .hv-billing-tools{grid-template-columns:repeat(3,minmax(0,1fr))}.hybrid-v2 .hv-billing-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:850px){.hybrid-v2 .hv-billing-tools{grid-template-columns:repeat(2,minmax(0,1fr))}.hybrid-v2 .hv-billing-panel__head{align-items:flex-start}.hybrid-v2 .hv-billing-panel__actions{justify-content:flex-start}}
+@media(max-width:600px){body.hybrid-v2:has(.hv-billing) .app-content{padding:13px 11px 32px!important}.hybrid-v2 .hv-billing-hero{padding:15px}.hybrid-v2 .hv-billing-hero__icon{width:46px;height:46px;flex-basis:46px}.hybrid-v2 .hv-billing-hero__icon .ui-icon{width:25px;height:25px}.hybrid-v2 .hv-billing-tools{grid-template-columns:1fr}.hybrid-v2 .hv-billing-stat-grid{grid-template-columns:1fr}.hybrid-v2 .hv-billing-sort-label{margin-left:0}.hybrid-v2 .hv-billing-table-footer [data-bill-counter]{margin-left:0}.hybrid-v2 .hv-billing-selection label{width:100%}.hybrid-v2 .hv-billing-columns__menu{right:auto;left:0}}
+@media print{body.hybrid-v2:has(.hv-billing) .app-content{padding:0!important;background:white!important}.hybrid-v2 .hv-billing .no-print,.hybrid-v2 .hv-billing-tabs,.hybrid-v2 .hv-billing-tools{display:none!important}.hybrid-v2 .hv-billing-hero,.hybrid-v2 .hv-billing-stats,.hybrid-v2 .hv-billing-panel{box-shadow:none}.hybrid-v2 .hv-billing-table-scroll{overflow:visible}.hybrid-v2 .hv-billing-table{min-width:0;font-size:8px}.hybrid-v2 .hv-billing-table thead th,.hybrid-v2 .hv-billing-table tbody td{padding:4px!important;font-size:8px!important}.hybrid-v2 .hv-billing-table tbody tr[hidden]{display:table-row!important}.hybrid-v2 .hv-billing-table :is(td,th)[data-bill-col]{display:table-cell!important}}

@@ -7,11 +7,11 @@
  * @var array{name:string, apartment:string, period:string, period_code:string, rows:array, total:string, pay:array, qr_src:string, header_src:string} $data
  */
 $f = "font-family:'Segoe UI',Roboto,'Helvetica Neue',Helvetica,Arial,sans-serif;";
-$navy = '#0b1f66';
-$royal = '#1f3fbf';
-$text = '#33405e';
-$muted = '#6b7591';
-$line = '#e9edf6';
+$navy = '#0D2340';
+$royal = '#205B96';
+$text = '#36516F';
+$muted = '#6B7F99';
+$line = '#E2EAF3';
 $summaryAt = 5;      // render(): 0-4 khoản phí, 5 = Tổng phát sinh, 6 = Còn nợ tháng trước
 ?>
 <!doctype html>
@@ -34,14 +34,14 @@ $summaryAt = 5;      // render(): 0-4 khoản phí, 5 = Tổng phát sinh, 6 = C
   }
 </style>
 </head>
-<body style="margin:0;padding:0;background:#eef2fa;<?= $f ?>color:<?= $navy ?>;-webkit-font-smoothing:antialiased;">
-<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:#eef2fa;">Tổng phải thu <?= e($data['total']) ?> · <?= e($data['period']) ?></div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#eef2fa;">
+<body style="margin:0;padding:0;background:#F4F7FB;<?= $f ?>color:<?= $navy ?>;-webkit-font-smoothing:antialiased;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:#F4F7FB;">Tổng phải thu <?= e($data['total']) ?> · <?= e($data['period']) ?></div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#F4F7FB;">
   <tr><td align="center" style="padding:28px 10px;">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:800px;background:#ffffff;border:1px solid #e1e8f6;border-radius:22px;border-collapse:separate;overflow:hidden;">
 
       <!-- Header: chữ bên trái, hình tòa nhà bên phải (full ngang thẻ) -->
-      <tr><td style="padding:0;background:#e9f0fd;background-image:linear-gradient(120deg,#f4f7ff 0%,#eaf1fe 45%,#dce7fc 100%);">
+      <tr><td style="padding:0;background:#EAF2FB;background-image:linear-gradient(120deg,#F6F9FE 0%,#EAF2FB 45%,#DDEBF8 100%);">
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
           <tr>
             <td class="st-col st-head-text" valign="middle" style="padding:40px 10px 36px 44px;<?= $f ?>">
@@ -75,7 +75,7 @@ $summaryAt = 5;      // render(): 0-4 khoản phí, 5 = Tổng phát sinh, 6 = C
               <tr><td colspan="2" style="<?= $f ?>padding:4px 0 14px;font-size:14px;color:<?= $muted ?>;">Các khoản phí phát sinh trong kỳ <?= e($data['period_code']) ?></td></tr>
               <?php foreach ($data['rows'] as $i => [$label, $value]):
                   $summary = $i === $summaryAt;
-                  $bg = $summary ? 'background:#f2f6ff;' : '';
+                  $bg = $summary ? 'background:#F1F6FC;' : '';
                   $cell = $f . $bg . 'border-top:1px solid ' . ($summary ? '#dfe6f5' : $line) . ';padding:15px ' . ($summary ? '14px' : '0') . ';font-size:15px;';
               ?>
               <tr>
@@ -87,7 +87,7 @@ $summaryAt = 5;      // render(): 0-4 khoản phí, 5 = Tổng phát sinh, 6 = C
           </td></tr>
           <!-- Tổng phải thu: khối lớn full ngang -->
           <tr><td style="padding:14px 18px 18px;">
-            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#e8effd;background-image:linear-gradient(100deg,#eef3ff 0%,#dfe8fc 100%);border-radius:14px;border-collapse:separate;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#EAF2FB;background-image:linear-gradient(100deg,#eef3ff 0%,#E0ECF9 100%);border-radius:14px;border-collapse:separate;">
               <tr>
                 <td class="st-total-label" style="<?= $f ?>padding:26px 26px;font-size:19px;font-weight:700;color:<?= $navy ?>;">Tổng phải thu</td>
                 <td align="right" style="<?= $f ?>padding:26px 26px;white-space:nowrap;"><span class="st-total" style="font-size:40px;line-height:1;font-weight:800;letter-spacing:-1px;color:<?= $navy ?>;"><?= e($data['total']) ?></span></td>
@@ -99,7 +99,7 @@ $summaryAt = 5;      // render(): 0-4 khoản phí, 5 = Tổng phát sinh, 6 = C
 
       <!-- Thanh toán QR: full ngang, QR lớn bên trái, thông tin tài khoản bên phải -->
       <tr><td class="st-pad" style="padding:24px 44px 0;">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f2f6ff;border:1px solid #e1e8f6;border-radius:18px;border-collapse:separate;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#F1F6FC;border:1px solid #e1e8f6;border-radius:18px;border-collapse:separate;">
           <tr>
             <td class="st-col st-qr" width="266" valign="middle" align="center" style="padding:26px 0 26px 26px;">
               <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="background:#ffffff;border:1px solid #e1e8f6;border-radius:16px;border-collapse:separate;">
@@ -110,7 +110,7 @@ $summaryAt = 5;      // render(): 0-4 khoản phí, 5 = Tổng phát sinh, 6 = C
               </table>
             </td>
             <td class="st-col st-info" valign="middle" style="padding:26px 30px 26px 26px;<?= $f ?>">
-              <span style="display:inline-block;padding:4px 12px;background:#dfe8fc;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:1.2px;color:<?= $royal ?>;">THANH TOÁN</span>
+              <span style="display:inline-block;padding:4px 12px;background:#E0ECF9;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:1.2px;color:<?= $royal ?>;">THANH TOÁN</span>
               <div style="margin-top:10px;font-size:22px;font-weight:700;color:<?= $navy ?>;">Quét QR để thanh toán</div>
               <div style="margin-top:6px;font-size:14px;line-height:1.5;color:<?= $muted ?>;">Mở ứng dụng ngân hàng, quét mã QR để chuyển khoản nhanh chóng và an toàn.</div>
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:18px;background:#ffffff;border:1px solid #e1e8f6;border-radius:14px;border-collapse:separate;">

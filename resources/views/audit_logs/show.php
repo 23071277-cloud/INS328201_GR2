@@ -4,6 +4,10 @@ $breadcrumbs = [[t('crumbs.system'), null], [t('menu.audit_logs'), '/audit-logs'
 require BASE_PATH . '/resources/views/partials/breadcrumb.php';
 $pretty = static fn ($v): string => $v === null ? '—' : (string) json_encode($v, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 ?>
+<?php
+$detailBackHref = base_url('/audit-logs');
+require BASE_PATH . '/resources/views/partials/detail_back.php';
+?>
 <div class="page-head">
     <div>
         <h1 class="page-title"><?= t('ui.audit_record') ?><?= (int) $log['id'] ?> — <?= e($log['action']) ?></h1>

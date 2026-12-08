@@ -1,0 +1,22 @@
+CREATE TABLE IF NOT EXISTS ai_utility_reports (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ created_by INT UNSIGNED NOT NULL,
+ billing_period_id INT UNSIGNED NOT NULL,
+ filters_json JSON NOT NULL,
+ visibility_json JSON NOT NULL,
+ snapshot_json JSON NOT NULL,
+ result_json JSON NULL,
+ fingerprint CHAR(64) NOT NULL,
+ logic_version VARCHAR(40) NOT NULL,
+ prompt_version VARCHAR(40) NOT NULL,
+ provider VARCHAR(40) NOT NULL,
+ model VARCHAR(100) NOT NULL,
+ status ENUM('pending','completed','failed') NOT NULL DEFAULT 'pending',
+ error_message VARCHAR(500) NULL,
+ created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ completed_at DATETIME NULL,
+ INDEX idx_ai_utility_reports_creator (created_by, created_at),
+ INDEX idx_ai_utility_reports_scope (billing_period_id, fingerprint),
+ CONSTRAINT fk_ai_utility_reports_user FOREIGN KEY (created_by) REFERENCES users(id),
+ CONSTRAINT fk_ai_utility_reports_period FOREIGN KEY (billing_period_id) REFERENCES billing_periods(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -5,6 +5,10 @@ require BASE_PATH . '/resources/views/partials/breadcrumb.php';
 $fullContact = can('residents.view_phone');
 $stale = $n['status'] === 'pending' && strtotime((string) $n['updated_at']) < time() - \App\Services\EmailNotificationService::STALE_PENDING_MINUTES * 60;
 ?>
+<?php
+$detailBackHref = base_url('/email-notifications');
+require BASE_PATH . '/resources/views/partials/detail_back.php';
+?>
 <div class="page-head">
     <div>
         <h1 class="page-title">Email #<?= (int) $n['id'] ?></h1>

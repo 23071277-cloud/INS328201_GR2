@@ -8,6 +8,10 @@ $base = $proposal['base'];
 $breadcrumbs = [[t('menu.groups.pricing'), null], [t('menu.tariff_proposals'), '/tariff-proposals'], ['#' . $proposal['id'], null]];
 require BASE_PATH . '/resources/views/partials/breadcrumb.php';
 ?>
+<?php
+$detailBackHref = base_url('/tariff-proposals');
+require BASE_PATH . '/resources/views/partials/detail_back.php';
+?>
 <div class="page-head">
     <div>
         <h1 class="page-title"><?= t('ui.proposal') ?><?= (int) $proposal['id'] ?> — <?= e(label_of('utility_type', $proposal['utility_type']) . ' · ' . label_of('usage_type', $proposal['usage_type'])) ?></h1>

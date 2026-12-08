@@ -27,8 +27,8 @@ class BuildingRepository extends BaseRepository
             $params['status'] = $filters['status'];
         }
 
-        $fromWhere = 'FROM buildings b' . ($where ? ' WHERE ' . implode(' AND ', $where) : '');
-        $select = 'b.*,
+        $fromWhere = 'FROM buildings b LEFT JOIN users u ON u.id = b.created_by' . ($where ? ' WHERE ' . implode(' AND ', $where) : '');
+        $select = 'b.*, u.full_name AS created_by_name,
             (SELECT COUNT(*) FROM zones z WHERE z.building_id = b.id) AS zone_count,
             (SELECT COUNT(*) FROM apartments a WHERE a.building_id = b.id) AS apartment_count';
 

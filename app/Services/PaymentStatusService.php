@@ -99,13 +99,14 @@ class PaymentStatusService extends BaseService
     }
 
     /** Dashboard thanh toán của kỳ: tổng phải thu / đã thu / chưa thu / cần kiểm tra + từng căn. */
-    public function periodSummary(int $periodId): array
+    public function periodSummary(int $periodId, ?int $buildingId = null, ?int $zoneId = null): array
     {
         $period = (new BillingPeriodRepository())->find($periodId);
-        $charges = $this->payments->chargesOfPeriod($periodId, config('billing.lockable_statuses'));
+        $charges = $this->payments->chargesOfPeriod($periodId, config('billing.lockable_statuses'), $buildingId, $zoneId);
         $agg = $this->payments->aggregateByCharge(array_column($charges, 'id'));
         $tot = ['due' => 0, 'collected' => 0, 'outstanding' => 0, 'review_amount' => 0];
         $count = [self::UNPAID => 0, self::PAID => 0, self::REVIEW => 0];
+        $openReviews = 0;
         $rows = [];
         foreach ($charges as $c) {
             $st = self::evaluate($c, $agg[(int) $c['id']] ?? null);
@@ -117,6 +118,7 @@ class PaymentStatusService extends BaseService
                 $tot['review_amount'] += $st['due'];
             }
             $count[$st['status']]++;
+            $openReviews += $st['open_review'];
             // 'status' của dòng = trạng thái THANH TOÁN; trạng thái quy trình bản tính giữ ở charge_status
             $rows[] = array_merge($c, $st, ['charge_status' => $c['status'], 'ref' => self::ref((int) $c['id'])]);
         }
@@ -125,7 +127,9 @@ class PaymentStatusService extends BaseService
             'period' => $period,
             'payable' => $period !== null && $period['status'] === 'da_khoa',
             'totals' => array_map(static fn (int $c): string => Decimal::fromCents($c), $tot),
-            'counts' => $count + ['charges' => count($charges), 'unmatched' => $this->payments->countOpenReview()],
+            'counts' => $count + ['charges' => count($charges), 'unmatched' => $buildingId === null && $zoneId === null
+                ? $this->payments->countOpenReview()
+                : $openReviews],
             'rows' => $rows,
         ];
     }
@@ -138,6 +142,11 @@ class PaymentStatusService extends BaseService
     public function recent(int $limit = 20): array
     {
         return $this->payments->recent($limit);
+    }
+
+    public function recentForScope(int $periodId, ?int $buildingId, ?int $zoneId, int $limit = 8): array
+    {
+        return $this->payments->recentForScope($periodId, $buildingId, $zoneId, $limit);
     }
 
     public function reviewQueue(): array

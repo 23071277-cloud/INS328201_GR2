@@ -1,18 +1,14 @@
-Energy & Utility DSS — Decision Support System for Apartment Building (Topic 09 - Nhóm 2)
-1. Giới thiệu
-Đây là hệ thống hỗ trợ ra quyết định giám sát năng lượng và tiện ích (Facility Energy & Utility Monitoring Decision Support System - DSS) dành cho ban quản lý tòa nhà chung cư, được xây dựng dưới dạng web application bằng PHP 8.2 thuần + MariaDB (XAMPP), tập trung vào việc số hóa và chuẩn hóa quy trình từ ghi chỉ số công tơ điện/nước, tính phí theo biểu giá bậc thang, so sánh mức tiêu thụ, đến phát hiện bất thường và hỗ trợ con người xử lý cảnh báo.
+# Energy & Utility DSS — Topic 09 (Nhóm 2)
 
-Hệ thống này mang mục tiêu chính là:
+Hệ thống hỗ trợ ra quyết định (Decision Support System) cho ban quản lý chung cư: ghi chỉ số điện / nước, tính phí theo biểu giá bậc thang, so sánh tiêu thụ, phát hiện bất thường và hỗ trợ con người xử lý cảnh báo.
+PHP 8.2 thuần + MariaDB, chạy trên XAMPP, **không cần Internet**.
 
-* kiểm soát và minh bạch chỉ số tiêu thụ điện/nước theo thời gian thực,
-
-* loại bỏ sai sót thủ công trong quy trình nhập/import chỉ số công tơ và tính phí tiện ích,
-
-* hỗ trợ kiểm tra, phát hiện và cảnh báo các trường hợp tiêu thụ bất thường (Anomaly Detection),
-
-* hỗ trợ Ban Quản lý phân loại ưu tiên, giao ca kiểm tra hiện trường (Re-inspection) và đưa ra các khuyến nghị tự động theo quy tắc (Rule-based Recommendations),
-
-* cung cấp báo cáo, dashboard tổng quan và lập phiếu thông báo phí cho cư dân.
+| | |
+|---|---|
+| Phạm vi | Core **FN-01 → FN-09** (53 chức năng) + **FN-10.03** gửi phiếu thông báo phí qua email (Secondary) |
+| Trạng thái Core | 41 PASS / 11 PARTIAL / 1 BLOCKED / 0 MISSING (bảng độ phủ chi tiết: lưu trữ, mục 12) |
+| CSDL hiện hành | Cài mới: **`database/energy_dss_v2.sql`** — schema **40 bảng** (đã gộp mọi migration, có 23 CHECK + `user_notifications`). CSDL thật `energy_dss`: script Phase 4 riêng ở `database/phase4_live/` (bạn tự duyệt và chạy) |
+| Kiểm thử | Bộ service `tests/*_service_test.php` trên DB tạm dựng từ `database/energy_dss_v2.sql`, dịch vụ ngoài tắt (MAIL_DRIVER=log, AI_DRIVER=disabled, ZALO_DRIVER=log). Kết quả mới nhất: xem changelog bản FINAL; fn03/fn05/fn09 còn lỗi chờ quyết định phí gửi xe (BA #4) |
 
 ---
 
@@ -63,7 +59,7 @@ Quyền kiểm tra ở **từng route** (gõ URL trực tiếp vẫn bị 403); 
 | Excel / CSV | Đọc / ghi `.xlsx` bằng `ext-zip` + `ext-simplexml`; CSV chống formula injection |
 | Giao diện | HTML + CSS + JS thuần, biểu đồ SVG vẽ phía server; không CDN |
 | Email | PHPMailer 7.1.1 vendored (`lib/PHPMailer`, LGPL-2.1), chỉ làm SMTP transport |
-| Kiểm thử | Script PHP CLI + bash; curl qua Apache thật và `php -S`; Chrome headless cho UI |
+| Kiểm thử | Bộ service `tests/*_service_test.php` trên DB tạm dựng từ `database/energy_dss_v2.sql`, dịch vụ ngoài tắt (MAIL_DRIVER=log, AI_DRIVER=disabled, ZALO_DRIVER=log). Kết quả mới nhất: xem changelog bản FINAL; fn03/fn05/fn09 còn lỗi chờ quyết định phí gửi xe (BA #4) |
 
 Kiến trúc tóm tắt: [`docs/ARCHITECTURE_SUMMARY.md`](docs/ARCHITECTURE_SUMMARY.md).
 
@@ -78,7 +74,7 @@ energy-dss/
 ├── public/              index.php (front controller), .htaccess, assets/
 ├── lib/PHPMailer/       thư viện SMTP (vendored)
 ├── database/
-│   └── energy_dss_v2.sql   FILE CSDL DUY NHẤT: schema 27 bảng + dữ liệu demo (tổng hợp, không có dữ liệu thật)
+│   └── energy_dss_v2.sql   FILE CSDL DUY NHẤT: schema 40 bảng (đã gộp mọi migration) + dữ liệu demo (tổng hợp, không có dữ liệu thật)
 ├── docs/                tài liệu (mục 12) + demo/chi_so_07_2024_demo.xlsx
 ├── storage/             logs/, imports/, exports/ (runtime)
 ├── tests/               run_all_tests.sh, run_*.sh, *_test.php, support/
@@ -111,7 +107,7 @@ Lịch sử CSDL (schema v1, seed v1, patch 001 → 005, script migrate v1 → v
 
 ## 7. Cơ sở dữ liệu (`energy_dss_v2`)
 
-Một file duy nhất: **`database/energy_dss_v2.sql`** (schema 27 bảng + dữ liệu demo). Cài mới, ở thư mục project (macOS: dùng `/Applications/XAMPP/bin/mysql` nếu `mysql` chưa có trong PATH):
+Một file duy nhất: **`database/energy_dss_v2.sql`** (schema 40 bảng, đã gộp mọi migration mà mã nguồn cần + dữ liệu demo; cài mới **không** cần chạy file nào trong `database/migrations/` — các file đó chỉ dành cho DB cũ). Cài mới, ở thư mục project (macOS: dùng `/Applications/XAMPP/bin/mysql` nếu `mysql` chưa có trong PATH):
 
 ```bash
 mysql -u root -e "CREATE DATABASE energy_dss_v2 CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;"
@@ -162,6 +158,13 @@ Tóm tắt các điểm chính dưới đây; danh sách đầy đủ (giả đ�
 - Cảnh báo ngưỡng đánh giá **theo từng công tơ** (cần baseline cấp công tơ). Dashboard / báo cáo của kỳ chưa khóa là số liệu "tạm".
 - **Thanh toán**: không tích hợp ngân hàng thật — chỉ Mock Bank, ứng dụng giả lập độc lập (`http://localhost/mock-bank/`, gửi callback ký HMAC tới `http://localhost/energy-dss/public/payments/callback`; reset trước demo: `bash tools/reset_payment_demo.sh` — xem docs/DEMO_FINAL.md mục 4); callback của Energy DSS mặc định tắt (404), chỉ bật ở máy demo local qua `MOCK_BANK_*` trong `.env`; chỉ thanh toán kỳ đã khoá, đúng số tiền (không thanh toán một phần — sai số tiền chuyển "Cần kiểm tra"); QR tĩnh không chứa mã thanh toán nên người nộp ghi mã (hiện trên phiếu web) vào nội dung chuyển khoản; nợ cũ kỳ sau vẫn nhập tay (J-09).
 - Không MFA, không giới hạn đăng nhập theo IP (chỉ khoá theo tài khoản). Production checklist: [`docs/SECURITY.md`](docs/SECURITY.md).
+
+### DSS automation rollout (prepared, disabled)
+
+- Automatic DSS writes remain disabled in `config/dss_automation.php`. The queue migration `database/migrations/20261028_dss_automation_jobs.sql` is prepared but must be reviewed and applied separately before enabling.
+- After approval of deployment, set `reconcile_after` to the deployment timestamp before enabling. This limits recovery to post-deployment BQL approval events and prevents old periods from being processed.
+- Schedule `C:\xampp\php\php.exe C:\xampp\htdocs\energy-dss5\energy-dss\energy-dss\tools\dss_automation_worker.php --reconcile` in Windows Task Scheduler (for example, once per minute). Each invocation reconciles eligible missed events and processes at most one due job.
+- Do not enable the config gate until the migration is applied and the isolated approval/queue integration tests pass. Worker retries use a lease and exponential delay; failed queue rows and result snapshots are visible on the BQL DSS Dashboard.
 
 ## 12. Tài liệu
 

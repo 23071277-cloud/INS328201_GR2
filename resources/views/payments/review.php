@@ -4,12 +4,16 @@ $breadcrumbs = [[t('crumbs.payments'), '/payments'], [t('page.payment_review'), 
 require BASE_PATH . '/resources/views/partials/breadcrumb.php';
 $canReview = can('payments.review');
 ?>
+<?php
+$detailBackHref = base_url('/payments');
+require BASE_PATH . '/resources/views/partials/detail_back.php';
+?>
 <div class="page-head">
     <div>
         <h1 class="page-title"><?= e(t('page.payment_review')) ?> (<?= count($queue) ?>)</h1>
         <p class="page-subtitle"><?= t('ui.wrong_amount_unknown_payment_reference_period') ?> <strong><?= t('ui.ignore') ?></strong> <?= t('ui.with_a_reason') ?></p>
     </div>
-    <div class="page-head__actions"><a class="btn btn--ghost" href="<?= e(base_url('/payments')) ?>"><?= t('crumbs.payment_dashboard') ?></a></div>
+    <div class="page-head__actions"><a class="btn btn--secondary detail-back-link" href="<?= e(base_url('/payments')) ?>"><span aria-hidden="true">←</span><span><?= e(t('common.actions.back')) ?></span></a></div>
 </div>
 
 <?php if (!$available): ?>

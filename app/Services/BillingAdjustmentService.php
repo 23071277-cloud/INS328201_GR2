@@ -113,7 +113,7 @@ final class BillingAdjustmentService extends BaseService
         if (!preg_match('/^[a-f0-9]{64}$/',(string)($input['idempotency_key'] ?? ''))) { throw ValidationException::withMessage('Mã đề nghị không hợp lệ.'); }
         return $this->transaction($this->repo,function () use ($chargeId,$input,$actor): int {
             [$charge,$period] = $this->context($chargeId,true);
-            if ($period['status'] === 'da_khoa') { throw ValidationException::withMessage('Kỳ đã khóa; không lập đối soát.'); }
+            if (!$period || !BillingPeriodRepository::acceptsReadings($period)) { throw ValidationException::withMessage('Kỳ không cho phép lập đối soát.'); }
             $existing = $this->repo->rows('SELECT * FROM billing_adjustment_requests WHERE idempotency_key=?',[$input['idempotency_key']])[0] ?? null;
             if ($existing) {
                 if ((int)$existing['charge_id'] !== $chargeId || (int)$existing['initiated_by'] !== $actor) { throw ValidationException::withMessage('Mã đề nghị đã dùng.'); }
@@ -154,7 +154,7 @@ final class BillingAdjustmentService extends BaseService
             $status = $action === 'withdraw' ? 'withdrawn' : 'rejected';
             $documents = [];
             if ($action === 'approve') {
-                if ($period['status'] === 'da_khoa') { throw ValidationException::withMessage('Kỳ đã khóa.'); }
+                if (!$period || !BillingPeriodRepository::acceptsReadings($period)) { throw ValidationException::withMessage('Kỳ không cho phép thay đổi đối soát.'); }
                 try { $snapshot = $this->capture((int)$q['charge_id']); }
                 catch (ValidationException $e) { $snapshot = null; }
                 if (!$snapshot || !hash_equals($q['input_hash'],self::fingerprint($snapshot))) { $status = 'stale_input'; }

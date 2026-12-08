@@ -15,6 +15,7 @@ if ($testDb === '' || $testDb === 'energy_dss') {
 }
 
 require dirname(__DIR__) . '/bootstrap.php';
+require_once __DIR__ . '/support/reading_workflow.php'; // Phase 1: locked-period snapshot fixture
 $_ENV['DB_DATABASE'] = $testDb;
 restore_error_handler();
 restore_exception_handler();
@@ -251,6 +252,7 @@ expectOk($G, 'stale safeguard: BQL vẫn Từ chối được', fn () => $propos
 actAs(3, 'ke_toan');
 $p5 = $proposals->create((int) $newTariff, ['vat_percent' => '8', 'effective_date' => '2024-07-15', 'reason' => 'kỳ sắp khóa', 'tiers' => br13Tiers()]);
 $pdo->exec("UPDATE billing_periods SET status = 'da_khoa', locked_at = NOW() WHERE id = 2"); // khoá kỳ 07/2024 sau khi gửi
+captureLockedPeriodSnapshots(2); // Phase 1: ảnh chụp công tơ như khi khóa kỳ thật
 actAs(1, 'bql');
 expectError($G, 'safeguard: ngày hiệu lực đề xuất nay rơi vào kỳ vừa khóa -> chặn Duyệt', '_', fn () => $proposals->approve($p5), 'kỳ đã khóa');
 $pdo->exec("UPDATE billing_periods SET status = 'mo', locked_at = NULL WHERE id = 2");

@@ -15,6 +15,10 @@ foreach ($d['snapshot']['meters'] ?? [] as $m) {
     $snapshotMeters[(int) $m['reading_id']] = $m;
 }
 ?>
+<?php
+$detailBackHref = base_url('/periods/' . (int)$c['billing_period_id'] . '/billing');
+require BASE_PATH . '/resources/views/partials/detail_back.php';
+?>
 <div class="page-head">
     <div>
         <h1 class="page-title"><?= e(t('billing_show.heading', ['apartment' => $c['building_code'] . ' / ' . $c['apartment_code'], 'code' => $c['period_code']])) ?></h1>
@@ -147,7 +151,9 @@ foreach ($d['snapshot']['meters'] ?? [] as $m) {
         <dl class="detail-grid">
             <div><dt><?= e(t('billing_show.service_fee')) ?></dt><dd><?= e(money_vnd($c['service_fee_amount'])) ?></dd></div>
             <div><dt>BHCN</dt><dd><?= e(money_vnd($c['fire_insurance_amount'])) ?></dd></div>
-            <div><dt><?= e(t('billing_show.parking')) ?></dt><dd><?= e(money_vnd($c['parking_fee_amount'])) ?></dd></div>
+            <?php if (\App\Services\MoneyCalculator::fromDb($c['parking_fee_amount']) > 0): ?>
+                <div><dt><?= e(t('billing_show.parking')) ?></dt><dd><?= e(money_vnd($c['parking_fee_amount'])) ?></dd></div>
+            <?php endif; ?>
         </dl>
     <?php else: ?>
         <?php if ($d['fee_check'] === false): ?>

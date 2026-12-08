@@ -1,0 +1,59 @@
+/* Hybrid v2 BQL — layout refactor for the approved Command Center mockup.
+   Does not modify application state, form actions, routes, or chart data. */
+body.hybrid-v2:has(.bql-dashboard--management) .app-content{padding:26px 31px 64px!important;background:#F4F7FB!important;max-width:unset!important}
+.hybrid-v2 .bql-dashboard--management{--hv-ink:#172B47;--hv-muted:#667993;--hv-line:#E2EAF3;--hv-blue:#205B96;--hv-navy:#0D2340;font-size:13px;line-height:1.5;max-width:1650px;margin:0 auto}
+.hybrid-v2 .bql-dashboard--management .bql-topline{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:20px!important;margin-bottom:22px!important}
+.hybrid-v2 .bql-dashboard--management .hybrid-eyebrow{color:#5D7EA5;font-size:10px;letter-spacing:1.4px;font-weight:800;margin:0 0 7px}
+.hybrid-v2 .bql-dashboard--management .bql-heading h1{color:#102742!important;font-size:clamp(25px,2.1vw,31px)!important;font-weight:800;letter-spacing:-.035em;line-height:1.2!important;white-space:normal}
+.hybrid-v2 .bql-dashboard--management .hv-dashboard-subtitle{margin:8px 0 0;color:#73869D;font-size:12px}
+.hybrid-v2 .bql-dashboard--management .bql-actions{gap:8px;flex:0 1 auto}
+.hybrid-v2 .bql-dashboard--management .bql-actions .bql-btn{min-height:38px;padding:9px 13px;border-radius:9px;border:1px solid #D9E5F1;color:#244C79;background:#FFF;box-shadow:none;font-size:12px;font-weight:700}
+.hybrid-v2 .bql-dashboard--management .bql-actions .bql-btn:hover{background:#EDF5FD;border-color:#A9C5E1}
+/* Exact five-column filter layout. Status is OUTSIDE the form so it cannot wrap. */
+.hybrid-v2 .bql-dashboard--management .bql-filters{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr)) minmax(100px,auto)!important;gap:11px!important;align-items:end!important;padding:16px 17px!important;margin-bottom:8px!important;border:1px solid #E2EAF3!important;border-radius:13px!important;box-shadow:0 3px 14px rgba(18,41,74,.035)!important;background:#FFF!important}
+.hybrid-v2 .bql-dashboard--management .bql-filters>div{min-width:0!important}
+.hybrid-v2 .bql-dashboard--management .bql-filters label{display:block;color:#677F9A;font-size:11px;font-weight:750;margin:0 0 7px}
+.hybrid-v2 .bql-dashboard--management .bql-filters select{display:block;min-width:0;width:100%;height:40px;min-height:40px;border:1px solid #D8E4F1;border-radius:8px;padding:0 28px 0 11px;background:#FFF;color:#294561;font-size:12px;line-height:1.2;overflow:hidden;text-overflow:ellipsis}
+.hybrid-v2 .bql-dashboard--management .bql-filters>button{height:40px!important;min-height:40px!important;align-self:end;padding:0 17px;background:#205B96;border-color:#205B96;color:#FFF;font-size:12px;border-radius:8px;white-space:nowrap}
+.hybrid-v2 .bql-dashboard--management .hv-period-context{margin:0 0 16px;padding:2px 3px;color:#8191A4;font-size:11px;display:flex;align-items:center;gap:6px}
+.hybrid-v2 .bql-dashboard--management .hv-period-indicator{display:inline-block;height:7px;width:7px;background:#1C9C7F;border-radius:100%}
+.hybrid-v2 .bql-dashboard--management .bql-dss-status{background:#EAF2FB;border:1px solid #D8E6F5;border-radius:10px;padding:11px 15px;margin:0 0 17px;gap:8px 17px}
+.hybrid-v2 .bql-dashboard--management .bql-dss-status h2{font-size:12px;color:#275782}
+.hybrid-v2 .bql-dashboard--management .bql-kpis{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:15px!important;margin-bottom:17px!important}
+.hybrid-v2 .bql-dashboard--management .bql-kpi-link,.hybrid-v2 .bql-dashboard--management .bql-kpi{min-width:0}
+.hybrid-v2 .bql-dashboard--management .bql-kpi{height:auto!important;min-height:132px!important;padding:17px 18px!important;border:1px solid #E2EAF3!important;border-radius:13px!important;box-shadow:0 3px 14px rgba(18,41,74,.035)!important;display:flex;flex-direction:column;justify-content:space-between}
+.hybrid-v2 .bql-dashboard--management .bql-kpi>strong{font-size:29px!important;line-height:1.08!important;margin:8px 0 5px;color:#162D49}
+.hybrid-v2 .bql-dashboard--management .bql-kpi p{min-height:18px;color:#8295AC;font-size:10.5px;margin:0;padding:0 0 8px}
+.hybrid-v2 .bql-dashboard--management .bql-kpi:before,.hybrid-v2 .bql-dashboard--management .bql-kpi:after{bottom:10px}
+.hybrid-v2 .bql-dashboard--management .hv-overview-grid{display:grid;grid-template-columns:minmax(0,1.72fr) minmax(265px,1fr);align-items:stretch;gap:17px;margin-bottom:17px;min-width:0}
+.hybrid-v2 .bql-dashboard--management .bql-panel{border-radius:13px;border:1px solid #E2EAF3!important;box-shadow:0 3px 14px rgba(18,41,74,.035)!important;padding:19px 20px!important;min-width:0}
+.hybrid-v2 .bql-dashboard--management .bql-panel>header h2{font-size:14px!important;color:#1A3554;font-weight:800;margin:0}
+.hybrid-v2 .bql-dashboard--management .hv-trend-panel>header,.hybrid-v2 .bql-dashboard--management .hv-insight-panel>header{align-items:start;margin-bottom:14px}
+.hybrid-v2 .bql-dashboard--management .hv-trend-panel>header p{margin:5px 0 0;color:#8B9BB0;font-size:11px}
+.hybrid-v2 .bql-dashboard--management .hv-chart-meta{color:#8295A9;font-size:11px;font-weight:500}
+.hybrid-v2 .bql-dashboard--management .hv-trend-dataset{padding:8px 0 14px;min-width:0}
+.hybrid-v2 .bql-dashboard--management .hv-trend-dataset+.hv-trend-dataset{border-top:1px solid #E8EDF4;margin-top:4px;padding-top:17px}
+.hybrid-v2 .bql-dashboard--management .hv-trend-legend{display:flex;align-items:center;gap:8px;color:#4F6681;font-size:11px}
+.hybrid-v2 .bql-dashboard--management .hv-trend-legend small{color:#91A2B5;font-size:10px}
+.hybrid-v2 .bql-dashboard--management .hv-legend-dot{display:inline-block;height:9px;width:9px;background:#2B70B2;border-radius:50%}
+.hybrid-v2 .bql-dashboard--management .hv-legend-dot.is-water{background:#159A91}
+.hybrid-v2 .bql-dashboard--management .hv-trend-svg{display:block;width:100%;height:auto;max-height:220px;margin-top:4px;overflow:visible}
+.hybrid-v2 .bql-dashboard--management .hv-trend-empty{display:grid;place-items:center;min-height:120px;margin:0;color:#8A9DB1;font-size:12px;text-align:center}
+.hybrid-v2 .bql-dashboard--management .hv-insight-stat{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 0;border-bottom:1px solid #E8EDF4;color:#7389A1;font-size:12px}
+.hybrid-v2 .bql-dashboard--management .hv-insight-stat strong{font-size:16px;font-weight:800;color:#244365;font-variant-numeric:tabular-nums}
+.hybrid-v2 .bql-dashboard--management .hv-insight-note{display:flex;align-items:flex-start;gap:10px;border:1px solid #E3EDF8;background:#F3F7FC;border-radius:10px;padding:12px;margin-top:17px;color:#6B819A;font-size:11px;line-height:1.6}
+.hybrid-v2 .bql-dashboard--management .hv-insight-note .ui-icon{width:18px;flex:0 0 18px;color:#366B9E}
+.hybrid-v2 .bql-dashboard--management .bql-queue{margin:0 0 17px!important}
+.hybrid-v2 .bql-dashboard--management .bql-queue th,.hybrid-v2 .bql-dashboard--management .bql-progress-table th{background:#F7F9FD!important;color:#72859B!important;font-size:11px!important;padding:12px 14px!important}
+.hybrid-v2 .bql-dashboard--management .bql-queue td,.hybrid-v2 .bql-dashboard--management .bql-progress-table td{padding:13px 14px!important;color:#3D536D;font-size:12px!important}
+.hybrid-v2 .bql-dashboard--management .bql-middle{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)!important;gap:17px!important;margin-bottom:17px!important}
+.hybrid-v2 .bql-dashboard--management .hv-operations{margin:0 0 17px}
+.hybrid-v2 .bql-dashboard--management .hv-operations dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.hybrid-v2 .bql-dashboard--management .hv-operations dl>div{display:flex;flex-direction:column;gap:7px;min-width:0;border-right:1px solid #E3EAF3;padding-right:14px}
+.hybrid-v2 .bql-dashboard--management .hv-operations dl>div:last-child{border:0}
+.hybrid-v2 .bql-dashboard--management .hv-operations dd{overflow-wrap:anywhere;font-size:15px;font-weight:750;color:#244365}
+/* Preserve menu semantics; visually open all role groups by default via menu.js. */
+@media(max-width:1250px){.hybrid-v2 .bql-dashboard--management .bql-filters{grid-template-columns:repeat(2,minmax(0,1fr)) auto!important}.hybrid-v2 .bql-dashboard--management .bql-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important}.hybrid-v2 .bql-dashboard--management .hv-overview-grid,.hybrid-v2 .bql-dashboard--management .bql-middle{grid-template-columns:1fr!important}}
+@media(max-width:760px){body.hybrid-v2:has(.bql-dashboard--management) .app-content{padding:16px 13px 44px!important}.hybrid-v2 .bql-dashboard--management .bql-topline{align-items:flex-start!important;flex-direction:column!important}.hybrid-v2 .bql-dashboard--management .bql-actions{justify-content:flex-start}.hybrid-v2 .bql-dashboard--management .bql-filters{grid-template-columns:repeat(2,minmax(0,1fr))!important}.hybrid-v2 .bql-dashboard--management .bql-filters>button{grid-column:1/-1;width:100%}.hybrid-v2 .bql-dashboard--management .hv-operations dl{grid-template-columns:1fr}.hybrid-v2 .bql-dashboard--management .hv-operations dl>div{border-right:0;border-bottom:1px solid #E3EAF3;padding:0 0 10px}.hybrid-v2 .bql-dashboard--management .bql-queue .bql-table-wrap,.hybrid-v2 .bql-dashboard--management .bql-progress .bql-table-wrap{overflow-x:auto;max-width:100%}}
+@media(max-width:480px){.hybrid-v2 .bql-dashboard--management .bql-filters{grid-template-columns:1fr!important}.hybrid-v2 .bql-dashboard--management .bql-kpis{grid-template-columns:1fr!important}.hybrid-v2 .bql-dashboard--management .bql-heading h1{font-size:24px!important}}
+@media print{.hybrid-v2 .bql-dashboard--management .hv-trend-panel,.hybrid-v2 .bql-dashboard--management .hv-insight-panel{break-inside:avoid}.hybrid-v2 .bql-dashboard--management .hv-overview-grid{grid-template-columns:1fr}}

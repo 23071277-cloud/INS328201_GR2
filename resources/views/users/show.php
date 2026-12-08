@@ -4,6 +4,10 @@ $breadcrumbs = [[t('crumbs.system'), null], [t('menu.users'), '/users'], [$u['us
 require BASE_PATH . '/resources/views/partials/breadcrumb.php';
 $actions = ['hoat_dong' => ['deactivate'], 'khoa_tam' => ['unlock', 'deactivate'], 'ngung' => ['activate']][$u['status']] ?? [];
 ?>
+<?php
+$detailBackHref = base_url('/users');
+require BASE_PATH . '/resources/views/partials/detail_back.php';
+?>
 <div class="page-head">
     <div>
         <h1 class="page-title"><?= e($u['username']) ?> — <?= e($u['full_name']) ?></h1>
@@ -30,6 +34,7 @@ $actions = ['hoat_dong' => ['deactivate'], 'khoa_tam' => ['unlock', 'deactivate'
     <dl class="detail-grid">
         <div><dt><?= t('ui.username') ?></dt><dd><?= e($u['username']) ?></dd></div>
         <div><dt><?= t('common.fields.full_name') ?></dt><dd><?= e($u['full_name']) ?></dd></div>
+        <div><dt>Email công việc</dt><dd><?= e($u['email'] ?: '—') ?></dd></div>
         <div><dt><?= t('common.fields.role') ?></dt><dd><?= e(label_of('user_role', $u['role'])) ?></dd></div>
         <div><dt><?= t('common.fields.status') ?></dt><dd><?= user_status_badge($u['status']) ?><?= $u['locked_until'] ? t('lit.until') . e($u['locked_until']) : '' ?></dd></div>
         <div><dt><?= t('ui.failed_sign_ins') ?></dt><dd><?= (int) $u['failed_login_count'] ?></dd></div>

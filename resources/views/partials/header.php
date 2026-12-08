@@ -3,8 +3,10 @@ $user = auth_user();
 $appPrefix = rtrim((string) parse_url((string) config('app.url', ''), PHP_URL_PATH), '/');
 $currentUri = (string) ($_SERVER['REQUEST_URI'] ?? '/dashboard');
 $backPath = $appPrefix !== '' && str_starts_with($currentUri, $appPrefix) ? (substr($currentUri, strlen($appPrefix)) ?: '/') : $currentUri;
+$headerPath = (string) (parse_url($backPath, PHP_URL_PATH) ?: '/');
+$showWorkspaceContext = !preg_match('#^/(?:technical-tasks|periods)(?:/|$)#', $headerPath);
 
-// Avatar: 1-2 chữ cái đầu của full_name
+// Avatar: 1-2 chĂ¡Â»Â¯ cÄ‚Â¡i Ă„â€˜Ă¡ÂºÂ§u cĂ¡Â»Â§a full_name
 $fullName  = $user['full_name'] ?? '';
 $nameParts = array_filter(explode(' ', $fullName));
 $initials  = '';
@@ -18,7 +20,7 @@ if ($initials === '') {
     $initials = '?';
 }
 
-// Màu avatar theo vai trò
+// MÄ‚Â u avatar theo vai trÄ‚Â²
 $avatarColors = [
     'bql'      => '#2b59c3',
     'ke_toan'  => '#067647',
@@ -27,23 +29,18 @@ $avatarColors = [
 $avatarBg = $avatarColors[$user['role'] ?? ''] ?? '#475467';
 ?>
 <header class="app-header">
-    <button class="app-header__toggle" type="button" id="sidebarToggle" aria-label="<?= e(t('topbar.toggle_menu')) ?>">&#9776;</button>
+    <button class="app-header__toggle" type="button" id="sidebarToggle" aria-label="<?= e(t('topbar.toggle_menu')) ?>"><?= dss_ui_icon('menu') ?></button>
 
-    <div class="app-header__title"><?= e(message_t($title ?? '')) ?></div>
+    <?php if ($showWorkspaceContext): ?><div class="hybrid-header-context"><span class="hybrid-header-location">WORKSPACE <span aria-hidden="true">/</span> <strong><?= e(message_t($title ?? t('menu.dashboard'))) ?></strong></span></div><?php endif; ?>
 
     <div class="app-header__user">
         <div class="hdr-tools no-print">
-            <div class="text-size" role="group" aria-label="<?= e(t('a11y.text_size')) ?>">
-                <button type="button" data-size="sm" aria-pressed="true" title="<?= e(t('a11y.size_sm')) ?>" aria-label="<?= e(t('a11y.size_sm')) ?>">A</button>
-                <button type="button" data-size="lg" aria-pressed="false" title="<?= e(t('a11y.size_lg')) ?>" aria-label="<?= e(t('a11y.size_lg')) ?>">A</button>
-                <button type="button" data-size="xl" aria-pressed="false" title="<?= e(t('a11y.size_xl')) ?>" aria-label="<?= e(t('a11y.size_xl')) ?>">A</button>
-            </div>
-            <a class="help-link" href="<?= e(base_url('/help')) ?>" title="<?= e(t('a11y.help_title')) ?>"><span aria-hidden="true">❓</span><span><?= e(t('a11y.help')) ?></span></a>
+            <a class="help-link" href="<?= e(base_url('/help')) ?>" title="<?= e(t('a11y.help_title')) ?>"><span aria-hidden="true"><?= dss_ui_icon('help') ?></span><span><?= e(t('a11y.help')) ?></span></a>
         </div>
-        <!-- Đổi ngôn ngữ -->
+        <!-- Ă„ÂĂ¡Â»â€¢i ngÄ‚Â´n ngĂ¡Â»Â¯ -->
         <details class="lang-switch" data-lang-switch>
             <summary class="lang-switch__toggle" aria-label="<?= e(t('lang.switch')) ?>" title="<?= e(t('lang.label')) ?>">
-                <span class="lang-switch__globe" aria-hidden="true">🌐</span>
+                <span class="lang-switch__globe" aria-hidden="true"><?= dss_ui_icon('globe') ?></span>
                 <span class="lang-switch__code"><?= e(strtoupper(locale())) ?></span>
                 <span class="lang-switch__caret" aria-hidden="true">▾</span>
             </summary>
@@ -60,7 +57,59 @@ $avatarBg = $avatarColors[$user['role'] ?? ''] ?? '#475467';
             </form>
         </details>
 
-        <!-- User pill: avatar + tên + role + logout -->
+        <?php
+        $notificationHeader = ['available' => false, 'unread' => 0, 'items' => []];
+        try {
+            $notificationHeader = (new \App\Services\UserNotificationService())->headerForUser((int) ($user['id'] ?? 0));
+        } catch (\Throwable $notificationError) {
+            error_log('[USER NOTIFICATION VIEW] ' . get_class($notificationError) . ' code=' . $notificationError->getCode());
+        }
+        $notificationsAvailable = (bool) ($notificationHeader['available'] ?? false);
+        $notificationLabels = [
+            'success' => t('notifications.success'),
+            'warning' => t('notifications.warning'),
+            'error' => t('notifications.error'),
+            'info' => t('notifications.info'),
+        ];
+        ?>
+        <details class="notification-bell no-print" data-notification-bell>
+            <summary class="notification-bell__toggle" aria-label="<?= e(t('notifications.open_panel')) ?>">
+                <span aria-hidden="true"><?= dss_ui_icon('alert') ?></span>
+                <span class="notification-bell__badge" data-notification-count <?= (int) $notificationHeader['unread'] === 0 ? 'hidden' : '' ?>><?= (int) $notificationHeader['unread'] ?></span>
+            </summary>
+            <div class="notification-panel" aria-label="<?= e(t('notifications.recent')) ?>">
+                <div class="notification-panel__head">
+                    <strong><?= e(t('notifications.recent')) ?></strong>
+                    <?php if ($notificationsAvailable): ?><form method="post" action="<?= e(base_url('/notifications/read-all')) ?>">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="back" value="<?= e($backPath) ?>">
+                        <button type="submit" class="notification-panel__read-all"><?= e(t('notifications.mark_all_read')) ?></button>
+                    </form>
+                    <?php endif; ?>
+                </div>
+                <div class="notification-panel__list">
+                    <?php if (!$notificationsAvailable): ?>
+                        <p class="notification-panel__empty" role="status"><?= e(t('notifications.unavailable_short')) ?></p>
+                    <?php elseif ($notificationHeader['items'] === []): ?>
+                        <p class="notification-panel__empty"><?= e(t('notifications.empty')) ?></p>
+                    <?php else: ?>
+                        <?php foreach ($notificationHeader['items'] as $notice): ?>
+                            <?php $noticeType = isset($notificationLabels[$notice['type']]) ? $notice['type'] : 'info'; ?>
+                            <div class="notification-panel__item notification-panel__item--<?= e($noticeType) ?><?= $notice['read_at'] === null ? ' is-unread' : '' ?>">
+                                <span class="notification-panel__icon" aria-hidden="true"><?= $noticeType === 'success' ? '&#10003;' : ($noticeType === 'warning' ? '!' : ($noticeType === 'error' ? '&times;' : 'i')) ?></span>
+                                <div>
+                                    <span class="notification-panel__type"><?= e($notificationLabels[$noticeType]) ?></span>
+                                    <p><?= e(message_t((string) $notice['message'])) ?></p>
+                                    <time datetime="<?= e(str_replace(' ', 'T', (string) $notice['created_at'])) ?>"><?= e((string) $notice['created_at']) ?></time>
+                                </div>
+                            </div>
+                        <?php endforeach; ?>
+                    <?php endif; ?>
+                </div>
+                <a class="notification-panel__all" href="<?= e(base_url('/notifications')) ?>"><?= e(t('notifications.view_all')) ?></a>
+            </div>
+        </details>
+        <!-- User pill: avatar + tÄ‚Âªn + role + logout -->
         <div class="hdr-user">
             <span class="hdr-user__avatar" style="background:<?= e($avatarBg) ?>" aria-hidden="true"><?= e($initials) ?></span>
             <div class="hdr-user__info">

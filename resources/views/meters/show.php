@@ -15,9 +15,7 @@ $readingCount = (int) $meter['reading_count'];
         <p class="page-subtitle"><?= status_badge($meter['status']) ?></p>
     </div>
     <div class="page-head__actions">
-        <?php if ($canViewApartment): ?>
-            <a class="btn btn--ghost" href="<?= e(base_url($apartmentPath)) ?>"><?= t('ui.back_to_apartment') ?> <?= e($meter['apartment_code']) ?></a>
-        <?php endif; ?>
+        <a class="btn btn--secondary detail-back-link" href="<?= e(base_url($canViewApartment ? $apartmentPath : '/meters')) ?>"><span aria-hidden="true">←</span><span><?= e(t('common.actions.back')) ?></span></a>
         <?php if (can('meters.update')): ?>
             <a class="action-edit btn btn--ghost" href="<?= e(base_url('/meters/' . $meter['id'] . '/edit')) ?>"><?= e(t('common.actions.edit')) ?></a>
         <?php endif; ?>

@@ -96,6 +96,14 @@ class PeriodBillEmailService extends BaseService
     /** Gửi lại mọi thư LỖI (bản ghi mới nhất theo người nhận) của các phiếu trong kỳ. @return array{retried:int, sent:int, failed:int} */
     public function retryFailed(int $periodId): array
     {
+        $period = $this->periods->find($periodId);
+        if ($period === null) {
+            throw ValidationException::withMessage('Kỳ không tồn tại.');
+        }
+        if ($period['status'] !== 'da_khoa') {
+            throw ValidationException::withMessage('Chỉ gửi lại phiếu theo kỳ sau khi kỳ đã khóa.');
+        }
+
         $out = ['retried' => 0, 'sent' => 0, 'failed' => 0];
         foreach ($this->report($periodId)['rows'] as $row) {
             foreach ($row['notifications'] as $n) {

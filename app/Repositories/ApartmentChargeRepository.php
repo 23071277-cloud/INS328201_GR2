@@ -111,12 +111,18 @@ class ApartmentChargeRepository extends BaseRepository
              FROM apartments a
              JOIN buildings b ON b.id = a.building_id
              LEFT JOIN zones z ON z.id = a.zone_id
-             WHERE a.status = 'hoat_dong'
+             WHERE EXISTS (
+                    SELECT 1
+                    FROM billing_periods p
+                    JOIN meters m ON " . BillingPeriodRepository::METER_ELIGIBILITY_SQL . "
+                    JOIN apartments eligible_apartment ON eligible_apartment.id = m.apartment_id
+                    WHERE p.id = :p0 AND eligible_apartment.id = a.id
+                )
                 OR EXISTS (SELECT 1 FROM apartment_charges c WHERE c.apartment_id = a.id AND c.billing_period_id = :p1)
                 OR EXISTS (SELECT 1 FROM meter_readings r JOIN meters m ON m.id = r.meter_id
                            WHERE m.apartment_id = a.id AND r.billing_period_id = :p2)
              ORDER BY b.code, a.code",
-            ['p1' => $periodId, 'p2' => $periodId]
+            ['p0' => $periodId, 'p1' => $periodId, 'p2' => $periodId]
         );
     }
 
@@ -136,9 +142,12 @@ class ApartmentChargeRepository extends BaseRepository
     public function metersWithoutReading(int $apartmentId, int $periodId): array
     {
         return $this->fetchAllQuery(
-            "SELECT m.id, m.meter_code, m.utility_type FROM meters m
-             WHERE m.apartment_id = :a AND m.status = 'hoat_dong'
-               AND NOT EXISTS (SELECT 1 FROM meter_readings r WHERE r.meter_id = m.id AND r.billing_period_id = :p)
+            "SELECT m.id, m.meter_code, m.utility_type
+             FROM billing_periods p
+             JOIN meters m ON " . BillingPeriodRepository::METER_ELIGIBILITY_SQL . "
+             JOIN apartments a ON a.id = m.apartment_id
+             WHERE p.id = :p AND m.apartment_id = :a
+               AND NOT EXISTS (SELECT 1 FROM meter_readings r WHERE r.meter_id = m.id AND r.billing_period_id = p.id)
              ORDER BY m.meter_code",
             ['a' => $apartmentId, 'p' => $periodId]
         );

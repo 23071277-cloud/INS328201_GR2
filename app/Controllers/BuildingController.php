@@ -21,12 +21,14 @@ class BuildingController extends BaseController
 
     public function index(): void
     {
-        $filters = $this->filters(['q', 'status']);
+        $filters = $this->filters(['q', 'status', 'per_page']);
+        $filters['per_page'] = in_array($filters['per_page'], ['10', '20', '50'], true)
+            ? $filters['per_page'] : '20';
 
         $this->view('buildings.index', [
             'title' => t('page.buildings'),
             'filters' => $filters,
-            'pager' => $this->service->list($filters, $this->currentPage()),
+            'pager' => $this->service->list($filters, $this->currentPage(), (int) $filters['per_page']),
         ]);
     }
 

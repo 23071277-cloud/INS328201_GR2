@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Repositories\AlertRepository;
 use App\Repositories\BillingPeriodRepository;
 use App\Repositories\DashboardRepository;
+use App\Repositories\RecommendationActionRepository;
 
 /**
  * FN-09.01 Dashboard quyết định - FR-11, US-04, BR-11, BR-37. CHỈ ĐỌC, chỉ ghép kết quả có sẵn:
@@ -30,9 +31,25 @@ class DashboardService
         $this->periods = new BillingPeriodRepository();
     }
 
-    public function filterOptions(?int $buildingId): array
+    public function filterOptions(?int $buildingId, ?array $user = null): array
     {
-        return ['periods' => $this->periods->options(), 'buildings' => $this->repo->buildings(), 'zones' => $this->repo->zones($buildingId)];
+        return [
+            'periods' => $this->periods->options(),
+            'buildings' => $this->repo->buildings(),
+            'zones' => $this->repo->zones($buildingId),
+        ];
+    }
+
+    /** Dashboard default: latest open period, otherwise latest available period. */
+    public function latestDefaultPeriod(): ?array
+    {
+        return $this->periods->latestOpenOrLatest();
+    }
+
+    /** Kỳ mặc định cho liên kết điều hướng, kể cả khi chưa có kỳ trong cửa sổ Dashboard. */
+    public function latestNavigationPeriod(): ?array
+    {
+        return $this->latestDefaultPeriod() ?? ($this->periods->options()[0] ?? null);
     }
 
     /**
@@ -41,29 +58,45 @@ class DashboardService
     public function build(array $f, array $user): array
     {
         $buildings = $this->repo->buildings();
-        $buildingId = ctype_digit($f['building_id']) && in_array((int) $f['building_id'], array_map('intval', array_column($buildings, 'id')), true)
-            ? (int) $f['building_id'] : (int) ($buildings[0]['id'] ?? 0);
+        $buildingId = ctype_digit($f['building_id'] ?? '')
+            && in_array((int) $f['building_id'], array_map('intval', array_column($buildings, 'id')), true)
+                ? (int) $f['building_id'] : null;
         $zoneIds = array_map('intval', array_column($this->repo->zones($buildingId), 'id'));
         $zoneId = ctype_digit($f['zone_id']) && in_array((int) $f['zone_id'], $zoneIds, true) ? (int) $f['zone_id'] : null;
-        $utility = array_key_exists($f['utility_type'], config('master_data.utility_type')) ? $f['utility_type'] : 'dien';
+        $utilities = config('master_data.utility_type');
+        $utility = array_key_exists($f['utility_type'] ?? '', $utilities)
+            ? (string) $f['utility_type'] : '';
+        $analysisUtility = $utility !== '' ? $utility : 'dien';
 
-        $period = ctype_digit($f['period_id']) ? $this->periods->find((int) $f['period_id']) : null;
+        $period = ctype_digit($f['period_id'])
+            ? $this->periods->findDetailed((int) $f['period_id'])
+            : null;
         $defaulted = false;
         if ($period === null) {
-            $period = $this->repo->latestPeriodWithData(); // U3
+            $period = $this->latestDefaultPeriod();
             $defaulted = true;
         }
         $out = [
             'filters' => ['period_id' => (string) ($period['id'] ?? ''), 'building_id' => (string) $buildingId, 'zone_id' => (string) ($zoneId ?? ''), 'utility_type' => $utility],
             'period' => $period, 'defaulted' => $defaulted, 'has_data' => false,
-            'scope' => $zoneId !== null ? ['type' => 'zone', 'id' => $zoneId] : ['type' => 'building', 'id' => $buildingId],
+            'scope' => $zoneId !== null
+                ? ['type' => 'zone', 'id' => $zoneId]
+                : ($buildingId !== null ? ['type' => 'building', 'id' => $buildingId] : ['type' => 'all_buildings', 'id' => 1]),
         ];
-        if ($period === null || $buildingId === 0) {
+        if ($period !== null) {
+            $today = date('Y-m-d');
+            $out['period_context'] = [
+                'timing' => $period['start_date'] > $today ? 'future' : ($period['end_date'] >= $today ? 'ongoing' : 'completed'),
+                'status_known' => in_array((string) ($period['status'] ?? ''), ['mo', 'mo_lai', 'da_khoa'], true),
+            ];
+        }
+        if ($period === null) {
             return $out;
         }
         $scopeType = $out['scope']['type'];
         $scopeId = $out['scope']['id'];
         $periodId = (int) $period['id'];
+        [$windowStart, $windowEnd] = $this->periodWindow();
 
         // Tiêu thụ + so với kỳ trước / baseline (FN-06) - tách điện / nước
         $comparison = new ConsumptionComparisonService();
@@ -80,27 +113,47 @@ class DashboardService
         // Xu hướng 6 kỳ (FN-06 measure) - 2 chuỗi riêng
         $measure = new ScopeConsumptionService();
         $out['trend'] = [];
-        foreach ($this->repo->periodsUpTo((string) $period['start_date'], self::TREND_PERIODS) as $p) {
+        // Cửa sổ xu hướng luôn là sáu tháng hoàn tất gần nhất, độc lập với kỳ KPI đang xem.
+        $lastDone = date('Y-m-d', strtotime('last day of last month'));
+        $trendEnd = (string) $period['end_date'];
+        $endMonth = new \DateTimeImmutable((string) $period['start_date']);
+        // Luôn dựng đủ N THÁNG theo lịch (kỳ chưa tạo => cột "chưa đủ dữ liệu"), không chỉ các kỳ đang có trong CSDL
+        $byMonth = [];
+        foreach ($this->repo->periodsUpTo($trendEnd, self::TREND_PERIODS * 3) as $p) {
+            $byMonth[date('Y-m', strtotime((string) $p['start_date']))] = $p;
+        }
+        for ($i = self::TREND_PERIODS - 1; $i >= 0; $i--) {
+            $m = $endMonth->modify("-{$i} month");
+            $p = $byMonth[$m->format('Y-m')] ?? null;
             foreach (array_keys(config('master_data.utility_type')) as $u) {
-                $m = $measure->measure($scopeType, $scopeId, $u, $p);
-                $out['trend'][$u][$p['period_code']] = $m['value'] === null ? null : $m['value'] / 100;
+                $v = null;
+                if ($p !== null) {
+                    $r = $measure->measure($scopeType, $scopeId, $u, $p);
+                    $v = $r['value'] === null ? null : $r['value'] / 100;
+                }
+                $out['trend'][$u][$m->format('m/Y')] = $v;
             }
         }
 
         // Theo căn trong phạm vi: top tiêu thụ (FN-06 measureAll - 2 query) và (BQL) chênh lệch baseline (FN-06 table)
         $apartments = $this->repo->apartmentsInScope($buildingId, $zoneId);
-        $all = $measure->measureAll('apartment', $utility, $period);
-        $top = [];
-        foreach ($all as $aptId => $m) {
-            if (isset($apartments[$aptId]) && $m['value'] !== null) {
-                $top[] = ['apartment' => $apartments[$aptId], 'value' => $m['value']];
+        $utilitiesToRank = $utility === '' ? array_keys(config('master_data.utility_type')) : [$analysisUtility];
+        $out['top_consumers_by_utility'] = [];
+        foreach ($utilitiesToRank as $rankUtility) {
+            $all = $measure->measureAll('apartment', $rankUtility, $period);
+            $top = [];
+            foreach ($all as $aptId => $m) {
+                if (isset($apartments[$aptId]) && $m['value'] !== null) {
+                    $top[] = ['apartment' => $apartments[$aptId], 'value' => $m['value']];
+                }
             }
+            usort($top, static fn ($a, $b) => $b['value'] <=> $a['value']);
+            $out['top_consumers_by_utility'][$rankUtility] = array_slice($top, 0, 5);
         }
-        usort($top, static fn ($a, $b) => $b['value'] <=> $a['value']);
-        $out['top_consumers'] = array_slice($top, 0, 5);
+        $out['top_consumers'] = $out['top_consumers_by_utility'][$analysisUtility] ?? [];
 
         if (can('comparisons.view')) {
-            $rows = array_values(array_filter($comparison->table($periodId, 'apartment', $utility)['rows'] ?? [], static fn ($r) => isset($apartments[$r['scope_id']])));
+            $rows = array_values(array_filter($comparison->table($periodId, 'apartment', $analysisUtility)['rows'] ?? [], static fn ($r) => isset($apartments[$r['scope_id']])));
             $above = array_values(array_filter($rows, static fn ($r) => $r['difference'] !== null && bccomp($r['difference'], '0', 2) > 0));
             usort($above, static fn ($a, $b) => bccomp((string) ($b['percentage_change'] ?? '0'), (string) ($a['percentage_change'] ?? '0'), 2));
             $out['baseline'] = [
@@ -141,31 +194,95 @@ class DashboardService
                     $j16 += ($r['alert_type'] ?? '') === config('j16.type') ? $n : 0; // [BA Proposal J-16]
                 }
             }
-            $filters = ['period_id' => (string) $periodId, 'utility_type' => '', 'zone_id' => (string) ($zoneId ?? ''), 'q' => '', 'source' => '', 'priority' => '', 'status' => 'open', 'rule_id' => '', 'building_id' => (string) $buildingId];
-            $out['alerts'] = ['open' => $open, 'high' => $high, 'recheck' => $recheck, 'j16' => $j16, 'by' => $by, 'top' => (new AlertRepository())->search($filters, $tech, 8)];
+            $filters = ['period_id' => (string) $periodId, 'utility_type' => $utility, 'zone_id' => (string) ($zoneId ?? ''), 'q' => '', 'source' => '', 'priority' => '',
+                'status' => $tech===null?'open':'all', 'rule_id' => '', 'building_id' => (string) ($buildingId ?? '')];
+            $alerts = new AlertRepository();
+            $out['alerts'] = ['open' => $open, 'high' => $high, 'recheck' => $recheck, 'j16' => $j16, 'by' => $by,
+                'filters' => $filters,
+                'filtered_total' => $alerts->countSearch($filters, $tech),
+                'pending_review' => can('alerts.review') ? $alerts->countPendingManagerReview($filters, NoUsageConsumptionService::type(), NoUsageConsumptionService::resolvingConclusions()) : null,
+                'top' => $alerts->search($filters, $tech, 8)];
         }
 
         if (can('recommendations.view')) {
-            $out['recommendations'] = $this->repo->recommendationSummary($periodId, $buildingId, $zoneId);
+            $out['recommendations'] = $this->repo->recommendationSummary($periodId, $buildingId, $zoneId, $utility);
+        }
+        if (can('recommendations.view')) {
+            $out['pending_decisions'] = (new RecommendationDecisionService())->scopeSummary($periodId,$buildingId,$zoneId,$utility);
+        }
+        if (($user['role'] ?? '') === 'bql' && can('dashboard.decision')) {
+            try {
+                $out['dss_automation'] = (new DssAutomationService())->dashboardStatus($period);
+            } catch (Throwable $e) {
+                error_log('[dss-dashboard] Status query failed for period ' . $periodId . ': ' . $e->getMessage());
+                $out['dss_automation'] = [
+                    'enabled' => DssAutomationService::enabled(),
+                    'complete' => false,
+                    'reading_stats' => [],
+                    'last_run_at' => null,
+                    'last_run_status' => null,
+                    'last_run' => null,
+                    'missing_meter_baselines' => null,
+                    'missing_building_baselines' => null,
+                    'coverage_error' => 'Không thể tải trạng thái xử lý DSS; lỗi đã được ghi log.',
+                ];
+            }
+        }
+        if (can('recommendation_actions.update') || can('recommendation_actions.create')) {
+            $assignee = ($user['role'] ?? '') === 'ky_thuat' ? (int) $user['id'] : null;
+            try {
+                $out['recommendation_actions']=(new RecommendationActionRepository())
+                    ->scopeSummary($periodId,$buildingId,$zoneId,$utility,8,$assignee,$assignee !== null);
+            } catch (Throwable $e) {
+                error_log('[recommendation-action-dashboard] '.$e->getMessage());
+                $out['recommendation_actions']=['available'=>false,'total'=>null,'overdue'=>null,'rows'=>[]];
+            }
+        }
+
+        if (($user['role'] ?? '') === 'ky_thuat') {
+            if (can('meter_readings.create')) {
+                $out['unread_meters'] = $this->repo->unreadMeterCount($periodId, $buildingId, $zoneId, $utility);
+            }
+            $out['technical_tasks'] = (new TechnicianTaskService())->scope(
+                $periodId, $buildingId, $zoneId, $utility, (int) $user['id'], 8
+            );
         }
 
         // Chi phí (FN-05 đã lưu) - chính thức chỉ khi kỳ đã khoá (U2)
         if (can('billing.view')) {
-            $cost = $this->repo->costSummary($periodId, $buildingId, $zoneId, config('billing.lockable_statuses'));
-            $out['cost'] = $cost + ['official' => $period['status'] === 'da_khoa'];
+            // Phí cần thanh toán của kỳ gần nhất (đã qua) có bản tính; ưu tiên kỳ đang xem nếu có
+            $statuses = config('billing.lockable_statuses');
+            $costPeriod = $this->repo->latestChargedPeriod($buildingId, $zoneId, $statuses, min((string) $period['start_date'], $lastDone), $windowStart)
+                ?? $this->repo->latestChargedPeriod($buildingId, $zoneId, $statuses, (string) $period['start_date'], $windowStart);
+            if ($costPeriod !== null) {
+                $cost = $this->repo->costSummary((int) $costPeriod['id'], $buildingId, $zoneId, $statuses);
+                $out['cost'] = $cost + ['official' => $costPeriod['status'] === 'da_khoa', 'period_code' => $costPeriod['period_code']];
+            } else {
+                $cost = $this->repo->costSummary($periodId, $buildingId, $zoneId, $statuses);
+                $out['cost'] = $cost + ['official' => $period['status'] === 'da_khoa', 'period_code' => $period['period_code']];
+            }
         }
 
         return $out;
     }
 
     /** Mục tiêu so đúng phạm vi đang xem (mục tiêu căn chỉ khi căn thuộc phạm vi; mục tiêu tòa chỉ khi xem cả tòa). */
-    private static function targetInScope(array $t, int $buildingId, ?int $zoneId, array $zoneIds, array $apartments): bool
+    private static function targetInScope(array $t, ?int $buildingId, ?int $zoneId, array $zoneIds, array $apartments): bool
     {
         return match ($t['scope_type']) {
             'apartment' => isset($apartments[(int) $t['scope_id']]),
             'zone' => $zoneId === null ? in_array((int) $t['scope_id'], $zoneIds, true) : (int) $t['scope_id'] === $zoneId,
-            'building' => $zoneId === null && (int) $t['scope_id'] === $buildingId,
+            'building' => $zoneId === null && ($buildingId === null || (int) $t['scope_id'] === $buildingId),
             default => false,
         };
+    }
+
+    /** @return array{string, string} Ngày bắt đầu của sáu tháng hoàn tất gần nhất và đầu tháng hiện tại. */
+    private function periodWindow(): array
+    {
+        $windowEnd = date('Y-m-01');
+        $windowStart = date('Y-m-01', strtotime('-' . self::TREND_PERIODS . ' months', strtotime($windowEnd)));
+
+        return [$windowStart, $windowEnd];
     }
 }

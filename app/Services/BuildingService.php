@@ -23,11 +23,11 @@ class BuildingService extends BaseService
         $this->buildings = new BuildingRepository();
     }
 
-    public function list(array $filters, int $page): array
+    public function list(array $filters, int $page, ?int $perPage = null): array
     {
         $filters['status'] = array_key_exists($filters['status'], config('master_data.record_status')) ? $filters['status'] : '';
 
-        return $this->buildings->search($filters, $page, (int) config('master_data.per_page', 20));
+        return $this->buildings->search($filters, $page, $perPage ?? (int) config('master_data.per_page', 20));
     }
 
     public function find(int $id): ?array

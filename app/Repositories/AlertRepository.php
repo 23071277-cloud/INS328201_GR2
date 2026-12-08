@@ -16,23 +16,56 @@ class AlertRepository extends BaseRepository
 {
     protected string $table = 'alerts';
 
-    private const SELECT = "SELECT al.*, a.code AS apartment_code, b.code AS building_code, z.code AS zone_code, a.zone_id,
-            m.meter_code, m.usage_type, m.display_label, p.period_code, p.status AS period_status,
-            r.name AS rule_name, r.status AS rule_status,
-            uc.full_name AS created_by_name, ur.full_name AS reviewed_by_name, ux.full_name AS closed_by_name, ucl.full_name AS concluded_by_name,
-            a.occupancy_status, a.status AS apartment_status,
-            DATEDIFF(COALESCE(al.closed_at, NOW()), al.created_at) AS days_open
-        FROM alerts al
-        JOIN apartments a ON a.id = al.apartment_id
-        JOIN buildings b ON b.id = a.building_id
-        LEFT JOIN zones z ON z.id = a.zone_id
-        LEFT JOIN meters m ON m.id = al.meter_id
-        JOIN billing_periods p ON p.id = al.billing_period_id
-        LEFT JOIN alert_rules r ON r.id = al.alert_rule_id
-        LEFT JOIN users uc ON uc.id = al.created_by
-        LEFT JOIN users ur ON ur.id = al.reviewed_by
-        LEFT JOIN users ux ON ux.id = al.closed_by
-        LEFT JOIN users ucl ON ucl.id = al.concluded_by";
+    private static function selectSql(): string
+    {
+        $buildingColumn = Schema::hasColumn('alerts', 'building_id') ? 'al.building_id' : 'NULL';
+
+        return "SELECT al.*, {$buildingColumn} AS building_id, a.code AS apartment_code, b.code AS building_code, z.code AS zone_code, a.zone_id,
+                m.meter_code, m.usage_type, m.display_label, p.period_code, p.status AS period_status,
+                r.name AS rule_name, r.status AS rule_status,
+                uc.full_name AS created_by_name, ur.full_name AS reviewed_by_name, ux.full_name AS closed_by_name, ucl.full_name AS concluded_by_name,
+                a.occupancy_status, a.status AS apartment_status,
+                DATEDIFF(COALESCE(al.closed_at, NOW()), al.created_at) AS days_open
+            FROM alerts al
+            LEFT JOIN apartments a ON a.id = al.apartment_id
+            LEFT JOIN buildings b ON b.id = COALESCE(a.building_id, {$buildingColumn})
+            LEFT JOIN zones z ON z.id = a.zone_id
+            LEFT JOIN meters m ON m.id = al.meter_id
+            JOIN billing_periods p ON p.id = al.billing_period_id
+            LEFT JOIN alert_rules r ON r.id = al.alert_rule_id
+            LEFT JOIN users uc ON uc.id = al.created_by
+            LEFT JOIN users ur ON ur.id = al.reviewed_by
+            LEFT JOIN users ux ON ux.id = al.closed_by
+            LEFT JOIN users ucl ON ucl.id = al.concluded_by";
+    }
+
+    public function buildingScopeStorageReady(): bool
+    {
+        if (!Schema::hasColumn('alerts', 'building_id') || !Schema::hasColumn('alerts', 'snapshot_json')) {
+            return false;
+        }
+        $stmt = $this->db->query(
+            "SELECT IS_NULLABLE FROM information_schema.COLUMNS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'alerts' AND COLUMN_NAME = 'apartment_id'"
+        );
+        $apartmentNullable = $stmt->fetchColumn() === 'YES';
+
+        $foreignKey = $this->db->query(
+            "SELECT COUNT(*) FROM information_schema.KEY_COLUMN_USAGE
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'alerts' AND COLUMN_NAME = 'building_id'
+               AND REFERENCED_TABLE_NAME = 'buildings' AND REFERENCED_COLUMN_NAME = 'id'"
+        )->fetchColumn();
+        $scopeCheck = $this->db->query(
+            "SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS
+             WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = 'alerts'
+               AND CONSTRAINT_NAME = 'chk_alert_scope_target' AND CONSTRAINT_TYPE = 'CHECK'"
+        )->fetchColumn();
+
+        return $apartmentNullable
+            && (int) $foreignKey > 0
+            && (int) $scopeCheck > 0
+            && Schema::hasUniqueIndex('alerts', 'uq_alert_building_dedupe', ['alert_rule_id', 'building_id', 'billing_period_id']);
+    }
 
     /**
      * FN-07.04. $technicianId != null: chỉ cảnh báo do người đó tạo hoặc có case giao cho người đó (S12, K-18).
@@ -40,9 +73,66 @@ class AlertRepository extends BaseRepository
      */
     public function search(array $f, ?int $technicianId, int $limit = 500): array
     {
-        $where = [];
+        [$where, $params] = $this->searchConditions($f, $technicianId);
+
+        return $this->fetchAllQuery(self::selectSql() . ($where ? ' WHERE ' . implode(' AND ', $where) : '')
+            . " ORDER BY FIELD(al.priority, 'cao', 'trung_binh', 'thap'), al.created_at ASC, al.id ASC LIMIT " . max(1, min(500, $limit)), $params);
+    }
+
+    /** Count uses exactly the same scope as search, without ORDER/LIMIT. */
+    public function countSearch(array $f, ?int $technicianId): int
+    {
+        [$where, $params] = $this->searchConditions($f, $technicianId);
+
+        return (int) $this->scalarQuery(
+            'SELECT COUNT(DISTINCT al.id) FROM alerts al
+             LEFT JOIN apartments a ON a.id = al.apartment_id
+             LEFT JOIN buildings b ON b.id = ' . (Schema::hasColumn('alerts', 'building_id') ? 'COALESCE(a.building_id, al.building_id)' : 'a.building_id')
+            . ($where ? ' WHERE ' . implode(' AND ', $where) : ''),
+            $params
+        );
+    }
+
+    /** BQL decision queue count, scoped like search and using the existing manager-review definition. */
+    public function countPendingManagerReview(array $f, string $j16Type, array $resolvingConclusions): int
+    {
+        [$where, $params] = $this->searchConditions($f, null);
+        $quoted = implode(',', array_map(fn (string $value): string => $this->db->quote($value), $resolvingConclusions));
+        $where[] = "(al.status = 'moi'
+            OR EXISTS (SELECT 1 FROM inspection_cases c WHERE c.alert_id = al.id AND c.status = 'da_co_ket_qua')
+            OR (al.alert_type = :manager_j16_type AND (al.conclusion IS NULL OR al.conclusion NOT IN ({$quoted}))
+                AND NOT EXISTS (SELECT 1 FROM inspection_cases c2 WHERE c2.alert_id = al.id AND c2.status = 'da_giao')))";
+        $params['manager_j16_type'] = $j16Type;
+
+        return (int) $this->scalarQuery(
+            'SELECT COUNT(DISTINCT al.id) FROM alerts al
+             LEFT JOIN apartments a ON a.id = al.apartment_id
+             LEFT JOIN buildings b ON b.id = ' . (Schema::hasColumn('alerts', 'building_id') ? 'COALESCE(a.building_id, al.building_id)' : 'a.building_id')
+             . ' WHERE ' . implode(' AND ', $where),
+            $params
+        );
+    }
+
+    /**
+     * Điều kiện SQL loại cảnh báo cấp tòa (không gắn căn hộ) khỏi flow chính khi alerts.building_scope_in_main_flow = false.
+     * Chỉ dùng cho truy vấn liệt kê / đếm hiển thị - KHÔNG dùng cho chống trùng, đánh giá ngưỡng hay mở chi tiết theo ID.
+     */
+    public static function mainFlowScope(string $alias = 'al'): string
+    {
+        if (config('alerts.building_scope_in_main_flow', true) || !Schema::hasColumn('alerts', 'building_id')) {
+            return '1=1';
+        }
+
+        return "NOT ({$alias}.apartment_id IS NULL AND {$alias}.building_id IS NOT NULL)";
+    }
+
+    /** @return array{0:array<int,string>,1:array<string,mixed>} */
+    private function searchConditions(array $f, ?int $technicianId): array
+    {
+        $where = [self::mainFlowScope()];
         $params = [];
-        foreach (['period_id' => 'al.billing_period_id', 'zone_id' => 'a.zone_id', 'rule_id' => 'al.alert_rule_id', 'building_id' => 'a.building_id'] as $key => $col) {
+        $buildingExpr = Schema::hasColumn('alerts', 'building_id') ? 'COALESCE(a.building_id, al.building_id)' : 'a.building_id';
+        foreach (['period_id' => 'al.billing_period_id', 'zone_id' => 'a.zone_id', 'rule_id' => 'al.alert_rule_id', 'building_id' => $buildingExpr] as $key => $col) {
             if (($f[$key] ?? '') !== '' && ctype_digit($f[$key])) {
                 $where[] = "{$col} = :{$key}";
                 $params[$key] = (int) $f[$key];
@@ -61,8 +151,8 @@ class AlertRepository extends BaseRepository
             $params['status'] = $f['status'];
         }
         if ($f['q'] !== '') {
-            $where[] = 'a.code LIKE :q';
-            $params['q'] = $this->likeParam($f['q']);
+            $where[] = 'a.code LIKE :q_apartment';
+            $params['q_apartment'] = $this->likeParam($f['q']);
         }
         if ($technicianId !== null) {
             $where[] = '(al.created_by = :t1 OR EXISTS (SELECT 1 FROM inspection_cases c WHERE c.alert_id = al.id AND c.assigned_to = :t2))';
@@ -70,13 +160,12 @@ class AlertRepository extends BaseRepository
             $params['t2'] = $technicianId;
         }
 
-        return $this->fetchAllQuery(self::SELECT . ($where ? ' WHERE ' . implode(' AND ', $where) : '')
-            . " ORDER BY FIELD(al.priority, 'cao', 'trung_binh', 'thap'), al.created_at ASC, al.id ASC LIMIT " . max(1, min(500, $limit)), $params);
+        return [$where, $params];
     }
 
     public function findDetailed(int $id): ?array
     {
-        $stmt = $this->db->prepare(self::SELECT . ' WHERE al.id = :id');
+        $stmt = $this->db->prepare(self::selectSql() . ' WHERE al.id = :id');
         $stmt->execute(['id' => $id]);
         $row = $stmt->fetch();
 
@@ -86,8 +175,18 @@ class AlertRepository extends BaseRepository
     public function visibleToTechnician(int $alertId, int $userId): bool
     {
         return (int) $this->scalarQuery(
-            'SELECT COUNT(*) FROM alerts al WHERE al.id = :id AND (al.created_by = :u1 OR EXISTS (SELECT 1 FROM inspection_cases c WHERE c.alert_id = al.id AND c.assigned_to = :u2))',
-            ['id' => $alertId, 'u1' => $userId, 'u2' => $userId]
+            'SELECT COUNT(*) FROM alerts al WHERE al.id = :id AND (
+                al.created_by = :u1
+                OR EXISTS (SELECT 1 FROM inspection_cases c WHERE c.alert_id = al.id AND c.assigned_to = :u2)
+                OR EXISTS (
+                    SELECT 1 FROM recommendation_actions ra
+                    JOIN recommendation_decisions rd ON rd.id=ra.recommendation_decision_id
+                    LEFT JOIN recommendations r ON r.id=rd.recommendation_id
+                    LEFT JOIN recommendation_revisions rr ON rr.id=rd.recommendation_revision_id
+                    WHERE COALESCE(r.alert_id,rr.alert_id)=al.id AND ra.assigned_to=:u3
+                )
+             )',
+            ['id' => $alertId, 'u1' => $userId, 'u2' => $userId, 'u3' => $userId]
         ) > 0;
     }
 
@@ -110,6 +209,89 @@ class AlertRepository extends BaseRepository
             'SELECT COUNT(*) FROM alerts WHERE alert_rule_id = :r AND apartment_id = :a AND dedupe_meter_id = :m AND billing_period_id = :p',
             ['r' => $ruleId, 'a' => $apartmentId, 'm' => $meterId, 'p' => $periodId]
         ) > 0;
+    }
+
+    public function existsBuildingFor(int $ruleId, int $buildingId, int $periodId): bool
+    {
+        return $this->buildingAlertId($ruleId, $buildingId, $periodId) !== null;
+    }
+
+    public function buildingAlertId(int $ruleId, int $buildingId, int $periodId): ?int
+    {
+        if (!$this->buildingScopeStorageReady()) {
+            return null;
+        }
+
+        $id = $this->scalarQuery(
+            'SELECT id FROM alerts WHERE alert_rule_id = :rule AND building_id = :building AND billing_period_id = :period LIMIT 1',
+            ['rule' => $ruleId, 'building' => $buildingId, 'period' => $periodId]
+        );
+
+        return $id === null || $id === false ? null : (int) $id;
+    }
+
+    public function insertBuildingAlert(array $data): ?int
+    {
+        if (!$this->buildingScopeStorageReady()) {
+            throw new \LogicException('Building-level alert storage migration is not installed.');
+        }
+
+        try {
+            return $this->insertRow($data);
+        } catch (PDOException $e) {
+            if ((int) ($e->errorInfo[1] ?? 0) === 1062) {
+                return null;
+            }
+            throw $e;
+        }
+    }
+
+    /** Buildings represented by period-eligible meters for this utility, including historical snapshots. */
+    public function buildingsWithEligibleMeters(string $utility, int $periodId): array
+    {
+        return $this->fetchAllQuery(
+            'SELECT DISTINCT b.id AS building_id, b.code AS building_code
+             FROM billing_periods p
+             JOIN meters m ON ' . BillingPeriodRepository::METER_ELIGIBILITY_SQL . '
+             JOIN apartments a ON a.id = m.apartment_id
+             JOIN buildings b ON b.id = a.building_id
+             WHERE p.id = :period AND m.utility_type = :utility
+             ORDER BY b.code, b.id',
+            ['period' => $periodId, 'utility' => $utility]
+        );
+    }
+
+    /** Reading-level audit evidence for a building aggregate; no apartment/meter is promoted as the alert target. */
+    public function buildingReadingsEvidence(int $periodId, int $buildingId, string $utility): array
+    {
+        return $this->fetchAllQuery(
+            'SELECT m.id AS meter_id, m.meter_code, r.id AS reading_id, r.status AS reading_status, r.consumption
+             FROM billing_periods p
+             JOIN meters m ON ' . BillingPeriodRepository::METER_ELIGIBILITY_SQL . '
+             JOIN apartments a ON a.id = m.apartment_id
+             LEFT JOIN meter_readings r ON r.meter_id = m.id AND r.billing_period_id = p.id
+             WHERE p.id = :period AND a.building_id = :building AND m.utility_type = :utility
+             ORDER BY m.meter_code, m.id',
+            ['period' => $periodId, 'building' => $buildingId, 'utility' => $utility]
+        );
+    }
+
+    /** All open rule alerts, including partially-generated ones; each recommendation rule is idempotent. */
+    public function ruleAlertsForRecommendationRetry(int $periodId): array
+    {
+        return array_map(
+            'intval',
+            array_column($this->fetchAllQuery(
+                "SELECT al.id
+                 FROM alerts al
+                 WHERE al.billing_period_id = :period
+                   AND al.alert_rule_id IS NOT NULL
+                   AND al.source = 'rule'
+                   AND al.status <> 'da_dong'
+                 ORDER BY al.id",
+                ['period' => $periodId]
+            ), 'id')
+        );
     }
 
     /** Cảnh báo chưa đóng cùng căn / công tơ / kỳ ([ĐX] FN-07.03 mục 9 - chỉ để thông báo). */
@@ -158,8 +340,10 @@ class AlertRepository extends BaseRepository
         }
 
         return $this->fetchAllQuery(
-            "SELECT DISTINCT m.id AS meter_id, m.meter_code, m.usage_type, a.id AS apartment_id, a.code AS apartment_code
+            "SELECT DISTINCT m.id AS meter_id, m.meter_code, m.usage_type, a.id AS apartment_id, a.code AS apartment_code,
+                    a.building_id, b.code AS building_code
              FROM meters m JOIN apartments a ON a.id = m.apartment_id
+             JOIN buildings b ON b.id = a.building_id
              JOIN meter_readings r ON r.meter_id = m.id AND r.billing_period_id = :p
              WHERE m.utility_type = :u{$filter} ORDER BY a.id, m.id",
             $params

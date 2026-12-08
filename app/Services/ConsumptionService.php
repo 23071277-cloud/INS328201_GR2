@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Core\Decimal;
 use App\Repositories\ApartmentChargeRepository;
+use App\Repositories\BillingPeriodRepository;
 
 /**
  * FN-05.01 Tính lượng tiêu thụ - BR-12 CL = CSC − CSĐ.
@@ -16,10 +17,12 @@ use App\Repositories\ApartmentChargeRepository;
 class ConsumptionService
 {
     private ApartmentChargeRepository $charges;
+    private BillingPeriodRepository $periods;
 
     public function __construct(?ApartmentChargeRepository $charges = null)
     {
         $this->charges = $charges ?? new ApartmentChargeRepository();
+        $this->periods = new BillingPeriodRepository();
     }
 
     /**
@@ -35,6 +38,10 @@ class ConsumptionService
         }
 
         foreach ($this->charges->readingsOf($apartmentId, $periodId) as $reading) {
+            if (!$this->periods->meterEligible((int) $reading['meter_id'], $periodId)) {
+                $errors[] = "Chỉ số công tơ {$reading['meter_code']} không thuộc tập công tơ đủ điều kiện của kỳ.";
+                continue;
+            }
             $check = self::verify($reading);
             if ($check !== null) {
                 $errors[] = "Công tơ {$reading['meter_code']}: {$check}";

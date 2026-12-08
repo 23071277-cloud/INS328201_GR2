@@ -4,6 +4,10 @@ $breadcrumbs = [[t('menu.groups.catalog'), null], [t('menu.zones'), '/zones'], [
 require BASE_PATH . '/resources/views/partials/breadcrumb.php';
 $isActive = $zone['status'] === 'hoat_dong';
 ?>
+<?php
+$detailBackHref = base_url('/zones');
+require BASE_PATH . '/resources/views/partials/detail_back.php';
+?>
 <div class="page-head">
     <div>
         <h1 class="page-title"><?= e($zone['code']) ?> — <?= e($zone['name']) ?></h1>

@@ -48,5 +48,3 @@ $list = $steps[$role] ?? [];
         </li>
     <?php endforeach; ?>
 </ol>
-
-<p class="help-note"><?= e(t('help.tip')) ?></p>

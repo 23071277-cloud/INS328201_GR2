@@ -34,6 +34,14 @@ $unit = config('pricing.utility_unit')[$reading['utility_type']] ?? '';
             <div class="form-hint"><?= t('ui.val_04_15_required_stored_in') ?></div>
             <?= field_error($form, 'note') ?>
         </div>
+        <?php if (\App\Services\ReadingAnomalyGuard::enabled() || has_error($form, 'anomaly_reason')): /* H-05: chỉ hiện khi đã bật ngưỡng */ ?>
+        <div class="form-group <?= has_error($form, 'anomaly_reason') ? 'has-error' : '' ?>">
+            <label for="anomaly_reason"><?= e(t('worklist.anomaly_reason')) ?></label>
+            <input type="text" id="anomaly_reason" name="anomaly_reason" maxlength="300" value="<?= e(form_value($form, null, 'anomaly_reason')) ?>">
+            <div class="form-hint"><?= e(t('worklist.anomaly_hint')) ?></div>
+            <?= field_error($form, 'anomaly_reason') ?>
+        </div>
+        <?php endif; ?>
         <?php if (has_error($form, 'meter_reset')): ?>
             <div class="notice-box" style="margin-bottom:16px"><?= t('ui.current_reading_lower_than_the_previous') ?><?= t('ui.the_system_does_not_save_current') ?></div>
         <?php endif; ?>

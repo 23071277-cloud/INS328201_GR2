@@ -5,10 +5,10 @@
  * @var array{name:string, apartment:string, period_code:string, amount:string, transaction_id:string, received_at:string, ref:string, header_src:string} $data
  */
 $f = "font-family:'Segoe UI',Roboto,'Helvetica Neue',Helvetica,Arial,sans-serif;";
-$navy = '#0b1f66';
-$royal = '#1f3fbf';
-$muted = '#6b7591';
-$line = '#e9edf6';
+$navy = '#0D2340';
+$royal = '#205B96';
+$muted = '#6B7F99';
+$line = '#E2EAF3';
 $rows = [
     ['Căn hộ', $data['apartment']],
     ['Kỳ thanh toán', $data['period_code']],
@@ -33,12 +33,12 @@ $rows = [
   }
 </style>
 </head>
-<body style="margin:0;padding:0;background:#eef2fa;<?= $f ?>color:<?= $navy ?>;">
-<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:#eef2fa;">Đã nhận thanh toán <?= e($data['amount']) ?> · kỳ <?= e($data['period_code']) ?></div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#eef2fa;">
+<body style="margin:0;padding:0;background:#F4F7FB;<?= $f ?>color:<?= $navy ?>;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:#F4F7FB;">Đã nhận thanh toán <?= e($data['amount']) ?> · kỳ <?= e($data['period_code']) ?></div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#F4F7FB;">
   <tr><td align="center" style="padding:28px 10px;">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:800px;background:#ffffff;border:1px solid #e1e8f6;border-radius:22px;border-collapse:separate;overflow:hidden;">
-      <tr><td style="padding:0;background:#e9f0fd;background-image:linear-gradient(120deg,#f4f7ff 0%,#eaf1fe 45%,#dce7fc 100%);">
+      <tr><td style="padding:0;background:#EAF2FB;background-image:linear-gradient(120deg,#F6F9FE 0%,#EAF2FB 45%,#DDEBF8 100%);">
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
           <tr>
             <td class="pc-col pc-head-text" valign="middle" style="padding:40px 10px 36px 44px;<?= $f ?>">
@@ -54,17 +54,17 @@ $rows = [
         </table>
       </td></tr>
 
-      <tr><td class="pc-pad" style="padding:32px 44px 8px;<?= $f ?>font-size:16px;line-height:1.65;color:#33405e;">
+      <tr><td class="pc-pad" style="padding:32px 44px 8px;<?= $f ?>font-size:16px;line-height:1.65;color:#36516F;">
         Kính gửi <strong style="color:<?= $navy ?>;"><?= e($data['name']) ?></strong>,<br>
         <span style="color:<?= $muted ?>;">Ban Quản lý xác nhận đã nhận khoản thanh toán phí căn hộ của Quý cư dân.</span>
       </td></tr>
 
       <tr><td class="pc-pad" style="padding:20px 44px 0;">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#e8effd;background-image:linear-gradient(100deg,#eef3ff 0%,#dfe8fc 100%);border-radius:16px;border-collapse:separate;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#EAF2FB;background-image:linear-gradient(100deg,#eef3ff 0%,#E0ECF9 100%);border-radius:16px;border-collapse:separate;">
           <tr>
             <td style="<?= $f ?>padding:26px 26px;">
               <span style="display:inline-block;padding:4px 12px;background:#ffffff;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:1.2px;color:#067647;">ĐÃ THANH TOÁN</span>
-              <div style="margin-top:10px;font-size:15px;font-weight:600;color:#33405e;">Số tiền đã nhận</div>
+              <div style="margin-top:10px;font-size:15px;font-weight:600;color:#36516F;">Số tiền đã nhận</div>
             </td>
             <td align="right" style="<?= $f ?>padding:26px 26px;white-space:nowrap;"><span class="pc-amount" style="font-size:40px;line-height:1;font-weight:800;letter-spacing:-1px;color:<?= $navy ?>;"><?= e($data['amount']) ?></span></td>
           </tr>

@@ -1,3 +1,4 @@
+<?php require_once BASE_PATH . '/resources/views/partials/ui_icon.php'; ?>
 <?php
 /** @var array $filters @var array $pager @var array $buildingOptions */
 $breadcrumbs = [[t('crumbs.catalog'), null], [t('page.zones'), null]];
@@ -53,7 +54,7 @@ require BASE_PATH . '/resources/views/partials/breadcrumb.php';
     </form>
 
     <?php if ($pager['data'] === []): ?>
-        <div class="empty-state"><div class="empty-state__icon">🗺️</div><p><?= e(t('landing.zones.empty')) ?></p></div>
+        <div class="empty-state"><div class="empty-state__icon"><?= dss_ui_icon('map') ?></div><p><?= e(t('landing.zones.empty')) ?></p></div>
     <?php else: ?>
         <div class="table-wrap">
             <table class="data-table">

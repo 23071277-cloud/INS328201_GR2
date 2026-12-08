@@ -23,6 +23,19 @@ class ImportController extends BaseController
         $this->periods = new BillingPeriodService();
     }
 
+    /** Điều hướng trực tiếp tới màn hình tải lên file Excel của kỳ đang mở (UX thân thiện cho Kỹ thuật) */
+    public function importDirect(): void
+    {
+        $period = $this->periods->openOrLatestPeriod();
+        if ($period === null) {
+            Flash::warning('Chưa có kỳ ghi chỉ số nào. Vui lòng tạo kỳ mới trước khi tải lên file Excel.');
+            $this->redirect('/periods');
+
+            return;
+        }
+        $this->redirect('/periods/' . $period['id'] . '/imports/create');
+    }
+
     public function create(string $id): void
     {
         $period = $this->periods->find($this->routeId($id)) ?? $this->notFound();

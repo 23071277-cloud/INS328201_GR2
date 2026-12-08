@@ -11,6 +11,7 @@ $lang = (function_exists('locale') ? locale() : 'vi') === 'en' ? 'en' : 'vi';
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>500 - <?= htmlspecialchars($tr('ui.error_500_title', 'Lỗi hệ thống'), ENT_QUOTES, 'UTF-8') ?></title>
+    <link rel="icon" type="image/svg+xml" href="<?= htmlspecialchars(function_exists('asset') ? asset('img/favicon.svg') : '/assets/img/favicon.svg', ENT_QUOTES, 'UTF-8') ?>">
     <!-- Style inline có chủ đích: trang này phải hiển thị được cả khi lỗi xảy ra trước khi tải được CSS của ứng dụng. -->
     <style>
         body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; background:#f4f6fa; color:#344054; display:flex; align-items:center; justify-content:center; min-height:100vh; margin:0; padding:16px; box-sizing:border-box; }

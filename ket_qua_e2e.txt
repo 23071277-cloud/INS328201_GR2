@@ -1,0 +1,57 @@
+1) Câu hỏi chưa định nghĩa, nhiều bước (BQL)
+  PASS trả về SSE
+  PASS gọi Gemini 4 vòng (2 công cụ + trực quan + trả lời)
+  PASS thực thi đúng chuỗi công cụ do model chọn
+  PASS phát khối biểu đồ (số đã đối chiếu dữ liệu)
+  PASS có danh sách nguồn
+  PASS link nguồn là đường dẫn nội bộ
+  PASS văn bản được stream theo nhiều đoạn
+  PASS văn bản cuối tới trình duyệt
+  PASS kết quả công cụ (dữ liệu thật) gửi lại cho Gemini
+  PASS thoughtSignature được gửi lại nguyên văn
+  PASS chế độ function calling AUTO
+  PASS không cảnh báo số không có nguồn khi số khớp dữ liệu
+  PASS API key chỉ ở header, không nằm trong nội dung
+2) Hội thoại tiếp nối
+  PASS gửi kèm lịch sử lượt trước để hiểu câu tiếp nối
+  PASS lịch sử ghi nhớ khối trực quan đã hiển thị
+  PASS GET /assistant/history trả 4 lượt
+3) Chống bịa số
+  PASS present_visual với số không có trong dữ liệu bị từ chối và báo lại model
+  PASS không hiển thị khối có số bịa
+  PASS cảnh báo người dùng về số trong văn bản không khớp dữ liệu
+4) Phân quyền từng tool call
+  PASS Kế toán: không khai báo công cụ ngoài quyền
+  PASS Kế toán: model cố gọi list_baselines vẫn bị máy chủ chặn
+  PASS Kế toán: list_work_tasks bị chặn
+  PASS giao diện thấy 2 bước bị từ chối
+  PASS Kỹ thuật: bộ công cụ theo quyền
+  PASS Kỹ thuật: không xem được cảnh báo không liên quan (AlertService::canView)
+  PASS Kỹ thuật: dữ liệu tiêu thụ không kèm chi phí (billing.view)
+5) Prompt injection / chỉ đọc
+  PASS công cụ ngoài danh sách (execute_sql) bị từ chối
+  PASS không có công cụ ghi/SQL nào được khai báo
+  PASS system instruction có quy tắc chống injection & chỉ đọc
+  PASS CSDL không thay đổi sau mọi lượt hỏi (CHECKSUM TABLE)
+6) Không gửi dữ liệu cá nhân
+  PASS không có họ tên/email/SĐT cư dân hay tên nhân sự trong dữ liệu gửi Gemini (66 giá trị kiểm)
+  PASS email/SĐT trong câu hỏi được che trước khi gửi
+7) Lỗi API: retry rồi model dự phòng
+  PASS thử lại model chính rồi chuyển model dự phòng
+  PASS trả lời thành công bằng model dự phòng
+  PASS hết lượt thử: báo lỗi thân thiện, không bịa trả lời
+  PASS lỗi 400 (cấu hình sai) không thử lại vô ích
+8) Giới hạn số lần gọi công cụ
+  PASS chạm giới hạn → vòng cuối tắt công cụ (mode NONE)
+  PASS giao diện được báo đã chạm giới hạn
+9) Giới hạn tần suất, CSRF, đăng nhập, tắt tính năng
+  PASS vượt giới hạn tần suất bị chặn
+  PASS thiếu CSRF → 403
+  PASS chưa đăng nhập → bị chặn
+  PASS AI_AGENT_ENABLED=false → báo tắt
+  PASS tắt tính năng → không hiện sidebar
+  PASS bật tính năng → sidebar có trên trang (Kế toán)
+  PASS Hội thoại mới xóa lịch sử
+  PASS CSDL không thay đổi sau toàn bộ kiểm thử
+
+KẾT QUẢ: 46 PASS, 0 FAIL

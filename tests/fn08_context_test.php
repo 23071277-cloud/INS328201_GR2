@@ -32,6 +32,7 @@ function schema(PDO $db,string $path,?array $lines=null): void {
  } if(trim($buffer)!=='') throw new RuntimeException('Incomplete fixture SQL');
 }
 $db->exec('SET FOREIGN_KEY_CHECKS=0'); schema($db,__DIR__.'/support/fn08_context_schema.sql'); $db->exec('SET FOREIGN_KEY_CHECKS=1');
+schema($db,dirname(__DIR__).'/database/migrations/20261027_meter_period_eligibility.sql');
 $checks=0;
 function check(bool $ok,string $label): void { global $checks; if(!$ok) throw new RuntimeException('FAIL '.$label); ++$checks; echo 'PASS '.$label.PHP_EOL; }
 function denied(callable $call,string $label): void { try { $call(); } catch(ValidationException $e) { check(true,$label); return; } throw new RuntimeException('FAIL '.$label); }

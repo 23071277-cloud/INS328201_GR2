@@ -164,8 +164,30 @@ try {
 } catch (ValidationException $e) {
     check($G, 'stack trace exception KHÔNG chứa mật khẩu (#[\SensitiveParameter])', !str_contains($e->getTraceAsString(), 'Secret#Leak9') && !str_contains((string) $e, 'Secret#Leak9'));
 }
-$login = (new AuthService())->attemptLogin('nv.moi01', PW);
+// Phase 1: đăng nhập hiện yêu cầu chọn vai trò khớp tài khoản (AuthService::attemptLogin, tham số thứ 3)
+$login = (new AuthService())->attemptLogin('nv.moi01', PW, (string) userRow($pdo, (int) $newId)['role']);
 check($G, 'tài khoản mới đăng nhập được bằng mật khẩu khởi tạo', $login['success'] === true);
+// Phase 2 / BA #1: đúng mật khẩu, sai vai trò → từ chối nhưng KHÔNG tính lần sai, thông báo rõ, có audit riêng
+$realRole = (string) userRow($pdo, (int) $newId)['role'];
+$wrongRole = $realRole === 'ky_thuat' ? 'ke_toan' : 'ky_thuat';
+$pdo->exec('UPDATE users SET failed_login_count = 0 WHERE id = ' . (int) $newId);
+$mis = null;
+for ($i = 0; $i < 6; $i++) {
+    $mis = (new AuthService())->attemptLogin('nv.moi01', PW, $wrongRole);
+}
+$row = userRow($pdo, (int) $newId);
+check($G, 'BA #1: đúng mật khẩu + sai vai trò 6 lần → từ chối, không tăng failed_login_count, không khóa',
+    $mis['success'] === false && (int) $row['failed_login_count'] === 0 && $row['status'] === 'hoat_dong');
+check($G, 'BA #1: thông báo rõ "vai trò không phù hợp", không tiết lộ vai trò đúng',
+    $mis['message'] === AuthService::ROLE_MISMATCH_MESSAGE && !str_contains((string) $mis['message'], (string) config('master_data.user_role')[$realRole]));
+check($G, 'BA #1: audit login_role_mismatch được ghi (6 dòng)',
+    (int) q($pdo, "SELECT COUNT(*) FROM audit_logs WHERE action = 'login_role_mismatch' AND entity_id = ?", [(string) $newId]) === 6);
+$bad = (new AuthService())->attemptLogin('nv.moi01', 'Wrong@9999', $wrongRole);
+check($G, 'BA #1: sai mật khẩu (dù sai cả vai trò) → thông báo CHUNG, vẫn tăng failed_login_count',
+    $bad['success'] === false && $bad['message'] !== AuthService::ROLE_MISMATCH_MESSAGE && (int) userRow($pdo, (int) $newId)['failed_login_count'] === 1);
+$none = (new AuthService())->attemptLogin('khong.ton.tai', PW, $wrongRole);
+check($G, 'BA #1: tài khoản không tồn tại → thông báo chung (không lộ tài khoản)', $none['message'] === $bad['message']);
+$pdo->exec('UPDATE users SET failed_login_count = 0 WHERE id = ' . (int) $newId);
 actAs(BQL, 'bql');
 
 // =========================================================== FN-01.03 SỬA
@@ -193,7 +215,9 @@ expectError($G, 'mở khóa tài khoản đang hoạt động -> từ chối', '
 expectError($G, 'tự vô hiệu hóa chính mình -> từ chối', '_', fn () => $users->changeStatus(BQL, 'deactivate', $tok(BQL)), 'chính mình');
 expectOk($G, 'vô hiệu hóa', fn () => $users->changeStatus((int) $newId, 'deactivate', $tok((int) $newId)));
 check($G, 'trạng thái ngung, bản ghi vẫn còn (không xóa cứng)', userRow($pdo, (int) $newId)['status'] === 'ngung');
-check($G, 'đăng nhập tài khoản ngung -> "không còn hiệu lực"', str_contains((string) (new AuthService())->attemptLogin('nv.moi01', PW)['message'], 'không còn hiệu lực'));
+// Phase 1: mọi lần đăng nhập thất bại (kể cả tài khoản ngừng) dùng một thông báo chung, không lộ trạng thái tài khoản
+$ngung = (new AuthService())->attemptLogin('nv.moi01', PW, (string) userRow($pdo, (int) $newId)['role']);
+check($G, 'đăng nhập tài khoản ngung -> từ chối, thông báo chung không lộ trạng thái', $ngung['success'] === false && str_contains((string) $ngung['message'], 'không phù hợp') && !str_contains((string) $ngung['message'], 'ngừng'));
 actAs(BQL, 'bql');
 $a = lastAudit($pdo, 'CHANGE_USER_STATUS');
 check($G, 'audit CHANGE_USER_STATUS hoat_dong -> ngung', $a !== null && str_contains($a['old_value'], 'hoat_dong') && str_contains($a['new_value'], 'ngung') && str_contains($a['new_value'], 'deactivate'));
@@ -226,7 +250,7 @@ check($G, 'hash mới khác hash cũ, mật khẩu mới đúng', $row['password
 check($G, 'token cũ hết hiệu lực (vân tay mật khẩu nằm trong token)', $tok((int) $newId) !== $t0);
 $a = lastAudit($pdo, 'RESET_USER_PASSWORD');
 check($G, 'audit RESET_USER_PASSWORD không chứa mật khẩu / hash', $a !== null && !str_contains($a['new_value'] . $a['old_value'], 'Reset@2026a') && !str_contains($a['new_value'] . $a['old_value'], '$2y$'));
-check($G, 'mật khẩu cũ không còn đăng nhập được', (new AuthService())->attemptLogin('nv.moi01', PW)['success'] === false);
+check($G, 'mật khẩu cũ không còn đăng nhập được', (new AuthService())->attemptLogin('nv.moi01', PW, (string) userRow($pdo, (int) $newId)['role'])['success'] === false);
 actAs(BQL, 'bql');
 $_SESSION['auth_fp'] = 'old';
 expectOk($G, 'BQL tự đặt lại mật khẩu của mình', fn () => $users->resetPassword(BQL, 'Self@2026b', 'Self@2026b', $tok(BQL)));

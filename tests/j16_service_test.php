@@ -19,6 +19,7 @@ if ($testDb === '' || $testDb === 'energy_dss') {
     exit(2);
 }
 require dirname(__DIR__) . '/bootstrap.php';
+require_once __DIR__ . '/support/reading_workflow.php'; // Phase 1: meter registration date + technician submit step
 $_ENV['DB_DATABASE'] = $testDb;
 restore_error_handler();
 restore_exception_handler();
@@ -134,7 +135,7 @@ $items = [];
 foreach ($pdo->query('SELECT * FROM meter_readings WHERE billing_period_id = ' . JUL)->fetchAll() as $row) {
     $items[(int) $row['id']] = MeterReadingService::versionToken($row);
 }
-$approved = (new ReadingApprovalService())->approve(JUL, $items);
+$approved = (new SubmittingReadingApprovalService())->approve(JUL, $items);
 check($G, 'BQL duyệt 8 chỉ số → trigger J-16 sau khi commit', count($approved['approved']) === 8 && is_array($approved['j16'] ?? null) && count($approved['j16']['created']) === 2,
     json_encode($approved['j16'] ?? null));
 
@@ -150,7 +151,7 @@ check($G, 'snapshot: căn, kỳ, khai báo, CL điện/nước, công tơ + ch�
     json_encode($snap, JSON_UNESCAPED_UNICODE));
 check($G, 'message trung tính đúng mẫu, không chứa "rò điện / gian lận / trái phép / hỏng công tơ"', $aCc['description'] === config('j16.message')
     && !preg_match('/rò điện|gian lận|trái phép|hỏng công tơ/u', $aCc['description']));
-check($G, 'gợi ý ưu tiên [J-16-P]: CL điện 25 trong [10, 100) → Trung bình (kèm căn cứ)', $aCc['priority'] === 'trung_binh' && str_contains($snap['priority_suggestion']['basis'] ?? '', 'J-16-P'));
+check($G, 'gợi ý ưu tiên [J-16-P]: CL điện 25 trong [10, 100) → Trung bình (kèm căn cứ)', $aCc['priority'] === 'trung_binh' && str_contains($snap['priority_suggestion']['basis'] ?? '', '[10, 100)')); // Phase 1: căn cứ hiển thị đã bỏ mã nội bộ J-16-P (dọn chữ giao diện 18/10)
 $aS01 = alertOf($pdo, 2);
 check($G, 'Case 2: S01 chỉ nước 0,5 > 0 → cảnh báo utility_type = nuoc, gợi ý Thấp (< 1 m³)', $aS01 !== null && $aS01['utility_type'] === 'nuoc' && $aS01['priority'] === 'thap');
 check($G, 'Case 3: CC-2305 khai báo không phát sinh, CL điện = nước = 0 → không cảnh báo', alertOf($pdo, 3) === null);
@@ -304,7 +305,7 @@ check($G, 'Case 10: điều chỉnh CSC S01-NUOC 130,5 → 130 qua FN-04.07: CL 
 $s01Charge = chargeOf($pdo, 2);
 check($G, 'bản tính S01 đã có → CẦN TÍNH LẠI (FN-05 tự đánh dấu)', (new BillingCalculationService())->consistency($pdo->query('SELECT * FROM billing_periods WHERE id = ' . JUL)->fetch(), $s01Charge)['state'] !== 'current');
 $row = $pdo->query('SELECT * FROM meter_readings WHERE id = ' . $waterReading)->fetch();
-$again = (new ReadingApprovalService())->approve(JUL, [$waterReading => MeterReadingService::versionToken($row)]);
+$again = (new SubmittingReadingApprovalService())->approve(JUL, [$waterReading => MeterReadingService::versionToken($row)]);
 $snapS = json_decode((string) alertOf($pdo, 2)['snapshot_json'], true);
 check($G, 'duyệt lại → J-16 đánh giá lại: CL về 0 → ghi nhận "chờ BQL xác nhận đóng", KHÔNG tự đóng / xoá, lịch sử giữ', in_array((int) $aS01['id'], $again['j16']['noted'] ?? [], true)
     && ($snapS['data_no_longer_matches'] ?? false) === true && alertOf($pdo, 2)['status'] === 'da_xac_nhan'

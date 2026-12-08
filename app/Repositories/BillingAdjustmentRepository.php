@@ -36,4 +36,44 @@ final class BillingAdjustmentRepository extends BaseRepository
             FROM billing_adjustment_requests q LEFT JOIN billing_reconciliations r ON r.request_id=q.id
             LEFT JOIN supplementary_debits d ON d.reconciliation_id=r.id WHERE q.charge_id=? ORDER BY q.id DESC',[$charge]);
     }
+
+    public function dashboardAttention(int $periodId, ?int $buildingId, ?int $zoneId, int $limit = 8): array
+    {
+        $params = [$periodId];
+        $building = '';
+        if ($buildingId !== null) {
+            $building = ' AND a.building_id = ?';
+            $params[] = $buildingId;
+        }
+        $zone = '';
+        if ($zoneId !== null) {
+            $zone = ' AND a.zone_id = ?';
+            $params[] = $zoneId;
+        }
+        $where = "p.id = ?{$building}{$zone} AND q.status IN ('submitted','stale_input')";
+        $total = (int) ($this->rows(
+            "SELECT COUNT(*) AS n FROM billing_adjustment_requests q
+             JOIN apartment_charges c ON c.id = q.charge_id
+             JOIN apartments a ON a.id = c.apartment_id
+             JOIN billing_periods p ON p.id = c.billing_period_id
+             WHERE {$where}",
+            $params
+        )[0]['n'] ?? 0);
+        $rows = $this->rows(
+            "SELECT q.id, q.status, q.amount, q.created_at, c.id AS charge_id,
+                    a.code AS apartment_code, a.building_id, a.zone_id, b.code AS building_code,
+                    p.id AS period_id, p.period_code
+             FROM billing_adjustment_requests q
+             JOIN apartment_charges c ON c.id = q.charge_id
+             JOIN apartments a ON a.id = c.apartment_id
+             JOIN buildings b ON b.id = a.building_id
+             JOIN billing_periods p ON p.id = c.billing_period_id
+             WHERE {$where}
+             ORDER BY q.created_at DESC, q.id DESC
+             LIMIT " . max(1, min(30, $limit)),
+            $params
+        );
+
+        return ['total' => $total, 'rows' => $rows];
+    }
 }

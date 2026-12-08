@@ -1,3 +1,4 @@
+<?php require_once BASE_PATH . '/resources/views/partials/ui_icon.php'; ?>
 <?php
 /** @var array $filters @var array $pager @var array $latestVersions (chỉ cho người được đề xuất) */
 $breadcrumbs = [[t('crumbs.pricing'), null], [t('menu.tariff_proposals'), null]];
@@ -51,7 +52,7 @@ require BASE_PATH . '/resources/views/partials/breadcrumb.php';
     </form>
 
     <?php if ($pager['data'] === []): ?>
-        <div class="empty-state"><div class="empty-state__icon">📝</div><p><?= e(t('landing.tariff_proposals.empty')) ?></p></div>
+        <div class="empty-state"><div class="empty-state__icon"><?= dss_ui_icon('edit') ?></div><p><?= e(t('landing.tariff_proposals.empty')) ?></p></div>
     <?php else: ?>
         <div class="table-wrap">
             <table class="data-table">

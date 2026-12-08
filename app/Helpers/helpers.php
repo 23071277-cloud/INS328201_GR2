@@ -310,6 +310,19 @@ if (!function_exists('message_t')) {
     }
 }
 
+if (!function_exists('message_sentences_t')) {
+    /** message_t() cho chuỗi ghép nhiều câu bằng dấu cách (vd chi tiết checklist khóa kỳ): dịch từng câu. Tiếng Việt => nguyên văn. */
+    function message_sentences_t(?string $vi): string
+    {
+        $vi = (string) $vi;
+        if ($vi === '' || locale() === 'vi') {
+            return $vi;
+        }
+
+        return implode(' ', array_map('message_t', preg_split('/(?<=\.)\s+/u', $vi)));
+    }
+}
+
 if (!function_exists('rule_condition_t')) {
     /**
      * Câu mô tả điều kiện quy tắc cho GIAO DIỆN. Tiếng Việt = đúng chuỗi của AlertRuleService / RecommendationRuleService::describe() (nguồn không đổi);
@@ -415,6 +428,19 @@ if (!function_exists('url_with')) {
         );
 
         return base_url($path) . ($query ? '?' . http_build_query($query) : '');
+    }
+}
+
+if (!function_exists('path_with')) {
+    /** Relative application path with a filtered query string, suitable for redirect(). */
+    function path_with(string $path, array $filters, array $overrides = []): string
+    {
+        $query = array_filter(
+            array_merge($filters, $overrides),
+            static fn ($value): bool => $value !== null && $value !== ''
+        );
+
+        return '/' . ltrim($path, '/') . ($query ? '?' . http_build_query($query) : '');
     }
 }
 
@@ -534,8 +560,11 @@ if (!function_exists('period_badge')) {
     function period_badge(?string $status): string
     {
         $classes = ['mo' => 'badge--active', 'da_khoa' => 'badge--inactive', 'mo_lai' => 'badge--warning'];
+        $labels = ['mo' => 'Mở', 'da_khoa' => 'Đã khóa', 'mo_lai' => 'Mở lại'];
 
-        return '<span class="badge ' . ($classes[$status] ?? 'badge--muted') . '">' . e(config_label('readings.period_status', $status)) . '</span>';
+        $label = isset($labels[$status]) ? label_t('readings.period_status.' . $status, $labels[$status]) : label_t('readings.period_status_unknown', 'Chưa xác định');
+
+        return '<span class="badge ' . ($classes[$status] ?? 'badge--muted') . '">' . e($label) . '</span>';
     }
 }
 
@@ -688,11 +717,11 @@ if (!function_exists('svg_bars')) {
     /**
      * @param array<string, ?float> $points nhãn kỳ => giá trị (null = chưa đủ dữ liệu, không vẽ cột)
      */
-    function svg_bars(array $points, string $unit, string $title, string $color = '#2b59c3'): string
+    function svg_bars(array $points, string $unit, string $title, string $color = '#2b59c3', int $width = 560, int $height = 230): string
     {
         // STEP 17 (UI): lưới ngang nhạt, cột bo góc; kỳ cuối (kỳ đang xem) đậm, các kỳ trước nhạt hơn. Dữ liệu / nhãn không đổi.
-        $w = 560;
-        $h = 230;
+        $w = max(320, $width);
+        $h = max(180, $height);
         $pad = 36;
         $top = 26;
         $n = max(1, count($points));
@@ -713,20 +742,29 @@ if (!function_exists('svg_bars')) {
             return $svg . '<text x="' . ($w / 2) . '" y="' . ($h / 2) . '" text-anchor="middle" fill="#667085" font-size="13">' . e(t('helpers.chart_no_data')) . '</text></svg>';
         }
         $i = 0;
+        $prev = null;
         foreach ($points as $label => $value) {
             $x = $pad + $slot * $i + ($slot - $bar) / 2;
             $cx = round($x + $bar / 2, 1);
             $last = $i === $n - 1;
+            $svg .= '<g class="chart-col' . ($last ? ' is-last' : '') . '"';
+            if ($value !== null) {
+                $delta = ($prev !== null && $prev > 0) ? (($value - $prev) / $prev) * 100 : null;
+                $svg .= ' tabindex="0" data-label="' . e((string) $label) . '" data-value="' . e(format_decimal((string) $value)) . ' ' . e($unit) . '"'
+                    . ($delta !== null ? ' data-delta="' . e(($delta >= 0 ? '+' : '−') . number_format(abs($delta), 1, ',', '.') . '%') . '" data-dir="' . ($delta > 0 ? 'up' : ($delta < 0 ? 'down' : 'eq')) . '"' : '');
+            }
+            $svg .= '>'
+                . '<rect class="chart-hit" x="' . round($pad + $slot * $i, 1) . '" y="' . $top . '" width="' . round($slot, 1) . '" height="' . ($base - $top + 24) . '" fill="transparent"/>';
             if ($value === null) {
                 $svg .= '<text x="' . $cx . '" y="' . ($base - 6) . '" text-anchor="middle" fill="#98a2b3" font-size="10">' . e(t('helpers.chart_insufficient')) . '</text>';
             } else {
                 $bh = $max > 0 ? ($base - $top - 12) * $value / $max : 0;
                 $y = $base - $bh;
-                $svg .= '<rect x="' . round($x, 1) . '" y="' . round($y, 1) . '" width="' . round($bar, 1) . '" height="' . round($bh, 1) . '" fill="' . e($color) . '"' . ($last ? '' : ' fill-opacity="0.45"') . ' rx="4"><title>'
-                    . e($label . ': ' . format_decimal((string) $value) . ' ' . $unit) . '</title></rect>'
+                $svg .= '<rect class="chart-bar" x="' . round($x, 1) . '" y="' . round($y, 1) . '" width="' . round($bar, 1) . '" height="' . round($bh, 1) . '" fill="' . e($color) . '"' . ($last ? '' : ' fill-opacity="0.45"') . ' rx="4"/>'
                     . '<text x="' . $cx . '" y="' . round($y - 6, 1) . '" text-anchor="middle" font-size="11" font-weight="' . ($last ? '700' : '500') . '" fill="' . ($last ? '#101828' : '#475467') . '">' . e(format_decimal((string) $value)) . '</text>';
+                $prev = $value;
             }
-            $svg .= '<text x="' . $cx . '" y="' . ($base + 16) . '" text-anchor="middle" font-size="11" fill="' . ($last ? '#101828' : '#667085') . '"' . ($last ? ' font-weight="600"' : '') . '>' . e((string) $label) . '</text>';
+            $svg .= '<text x="' . $cx . '" y="' . ($base + 16) . '" text-anchor="middle" font-size="11" fill="' . ($last ? '#101828' : '#667085') . '"' . ($last ? ' font-weight="600"' : '') . '>' . e((string) $label) . '</text></g>';
             $i++;
         }
 

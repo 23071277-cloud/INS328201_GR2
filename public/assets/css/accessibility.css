@@ -1,7 +1,6 @@
 /* =====================================================================
    Dễ dùng cho mọi người (kể cả người ít quen công nghệ)
    - Chữ to và rõ hơn, nút/ô nhập đủ lớn để bấm bằng ngón tay
-   - Nút chỉnh cỡ chữ A− / A / A+ (lưu theo từng máy)
    - Tương phản chữ phụ tốt hơn, viền focus rõ
    Nạp SAU app.css nên chỉ cần ghi đè.
    ===================================================================== */
@@ -9,10 +8,6 @@
   --z: 1;
   --c-faint: #6f7d95;     /* chữ mờ / placeholder: đủ đọc */
   --c-muted: #596579;
-}
-@supports (zoom: 1) {
-  html[data-text="lg"] { --z: 1.12; zoom: 1.12; }
-  html[data-text="xl"] { --z: 1.25; zoom: 1.25; }
 }
 /* zoom làm kích thước viewport "ảo" -> bù lại cho các khối cao bằng màn hình */
 .app-shell { min-height: calc(100vh / var(--z)); }
@@ -60,19 +55,8 @@ body { font-size: 15px; line-height: 1.6; }
 .hdr-user__role { font-size: 12.5px; }
 .hdr-user__logout-btn { min-height: 40px; }
 
-/* Cỡ chữ + hướng dẫn trên thanh trên cùng */
+/* Nút hướng dẫn trên thanh trên cùng */
 .hdr-tools { display: flex; align-items: center; gap: 8px; }
-.text-size { display: inline-flex; border: 1px solid var(--c-border-strong); border-radius: var(--radius); overflow: hidden; background: var(--c-surface); }
-.text-size button {
-  min-width: 40px; min-height: 40px; padding: 0 8px; border: 0; background: transparent; cursor: pointer;
-  font-family: inherit; font-weight: 700; color: var(--c-text-2);
-}
-.text-size button + button { border-left: 1px solid var(--c-border); }
-.text-size button:hover { background: var(--c-primary-soft); }
-.text-size button[aria-pressed="true"] { background: var(--c-primary); color: #fff; }
-.text-size button[data-size="sm"] { font-size: 13px; }
-.text-size button[data-size="lg"] { font-size: 16px; }
-.text-size button[data-size="xl"] { font-size: 19px; }
 .help-link {
   display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px;
   border: 1px solid var(--c-border-strong); border-radius: var(--radius); background: var(--c-surface);
@@ -96,6 +80,5 @@ body { font-size: 15px; line-height: 1.6; }
 
 @media (max-width: 860px) {
   .hdr-tools .help-link span:last-child { display: none; }
-  .text-size button[data-size="sm"] { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }

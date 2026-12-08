@@ -6,7 +6,7 @@ declare(strict_types=1);
  * STEP 9 - Test HTTP FN-05 qua Apache XAMPP THẬT (APP_URL) trên DB của .env (energy_dss).
  *   php tests/fn05_http_test.php
  * Luồng: BQL tạo kỳ TEST riêng (e2e_pick_period: năm 2096 hoặc tháng trống không bị chặn CSĐ) -> Kỹ thuật nhập chỉ số -> BQL duyệt -> Kế toán tính phí, xem breakdown,
- * xác nhận -> Kế toán khoá kỳ -> chặn sửa -> BQL mở lại (lý do) -> sửa chỉ số -> CẦN TÍNH LẠI ->
+ * xác nhận -> BQL khoá kỳ sau checklist -> chặn sửa -> BQL mở lại (lý do) -> sửa chỉ số -> CẦN TÍNH LẠI ->
  * tính lại, xác nhận lại, khoá lại. RBAC / CSRF / input sai kiểu / audit / app.log.
  * XOÁ toàn bộ dữ liệu E2E ở cuối (audit_logs giữ lại - BR-04).
  */
@@ -192,7 +192,7 @@ try {
     check('RBAC', 'Kỹ thuật POST tính phí -> 403', http($jar('kt'), 'POST', $base . "/periods/{$periodId}/billing/calculate", ['csrf_token' => csrfFrom($billing['body'])])['code'] === 403);
     check('RBAC', 'BQL POST tính phí -> 403 (J-14: Kế toán)', http($jar('bql'), 'POST', $base . "/periods/{$periodId}/billing/calculate", ['csrf_token' => 'x'])['code'] === 403);
     check('RBAC', 'BQL POST xác nhận -> 403', http($jar('bql'), 'POST', $base . "/periods/{$periodId}/billing/confirm", ['csrf_token' => 'x'])['code'] === 403);
-    check('RBAC', 'BQL POST khóa kỳ -> 403 (ASSUMPTION J-10: Kế toán)', http($jar('bql'), 'POST', $base . "/periods/{$periodId}/lock", ['csrf_token' => 'x'])['code'] === 403);
+    check('RBAC', 'Kế toán POST khóa kỳ -> 403 (chỉ BQL)', http($jar('kto'), 'POST', $base . "/periods/{$periodId}/lock", ['csrf_token' => 'x'])['code'] === 403);
     check('RBAC', 'Kế toán POST mở lại kỳ -> 403 (chỉ BQL)', http($jar('kto'), 'POST', $base . "/periods/{$periodId}/reopen", ['csrf_token' => 'x', 'reopen_reason' => 'x'])['code'] === 403);
     check('RBAC', 'Chỉ 3 vai trò: admin01 không đăng nhập được (J-01 đã chốt)', !login($base, $jar('adm'), 'admin01'));
     check('RBAC', 'Kế toán không sửa được biểu giá ở đây (POST /tariffs -> 403)', http($jar('kto'), 'POST', $base . '/tariffs', ['csrf_token' => 'x'])['code'] === 403);
@@ -216,18 +216,20 @@ try {
     $alloc = http($jar('bql'), 'GET', $base . "/periods/{$periodId}/cost-allocation");
     check('ALLOCATION', 'BQL xem tổng hợp chi phí theo tòa/khu/căn (TB/căn)', $alloc['code'] === 200 && str_contains($alloc['body'], 'Theo khu vực') && str_contains($alloc['body'], 'TB/căn'));
 
-    // ================================================================ Kế toán khoá kỳ
+    // ================================================================ Kế toán kiểm tra checklist; BQL khoá kỳ
     $pp = http($jar('kto'), 'GET', $base . "/periods/{$periodId}");
     if ($realBlocked !== []) {
         check('LOCK', 'PHỤ THUỘC DỮ LIỆU THẬT (không phải lỗi code): không khoá được kỳ test vì ' . count($realBlocked) . ' công tơ thật bị chặn CSĐ — bỏ qua khoá / mở lại (đã kiểm trên DB tạm)',
             false, json_encode($realBlocked, JSON_UNESCAPED_UNICODE));
         throw new RuntimeException('skip-lock');
     }
-    check('LOCK', 'Trang kỳ (Kế toán): "Đủ điều kiện khóa" + nút Khóa kỳ (modal)', str_contains($pp['body'], 'Đủ điều kiện khóa kỳ') && str_contains($pp['body'], 'lockModal'));
-    $r = http($jar('kto'), 'POST', $base . "/periods/{$periodId}/lock", ['csrf_token' => csrfFrom($pp['body'])]);
-    check('LOCK', 'Khóa kỳ -> Đã khóa, locked_by = Kế toán', $r['code'] === 302 && q($pdo, 'SELECT status FROM billing_periods WHERE id = ?', [$periodId]) === 'da_khoa');
-    $r = http($jar('kto'), 'POST', $base . "/periods/{$periodId}/lock", ['csrf_token' => csrfFrom($pp['body'])]);
-    check('LOCK', 'Khóa lần 2 -> thông báo đã khóa, không lỗi', $r['code'] === 302 && str_contains(http($jar('kto'), 'GET', $base . "/periods/{$periodId}")['body'], 'đã được khóa trước đó'));
+    check('LOCK', 'Kế toán xem checklist đủ điều kiện nhưng không có nút khóa', str_contains($pp['body'], 'Checklist trước khi khóa kỳ') && str_contains($pp['body'], 'Đủ điều kiện khóa kỳ') && !str_contains($pp['body'], 'lockModal'));
+    $bp = http($jar('bql'), 'GET', $base . "/periods/{$periodId}");
+    check('LOCK', 'BQL xem checklist và có nút Khóa kỳ', str_contains($bp['body'], 'Checklist trước khi khóa kỳ') && str_contains($bp['body'], 'lockModal'));
+    $r = http($jar('bql'), 'POST', $base . "/periods/{$periodId}/lock", ['csrf_token' => csrfFrom($bp['body'])]);
+    check('LOCK', 'BQL khóa kỳ -> Đã khóa, locked_by = BQL', $r['code'] === 302 && q($pdo, 'SELECT status FROM billing_periods WHERE id = ?', [$periodId]) === 'da_khoa');
+    $r = http($jar('bql'), 'POST', $base . "/periods/{$periodId}/lock", ['csrf_token' => csrfFrom($bp['body'])]);
+    check('LOCK', 'BQL khóa lần 2 -> thông báo đã khóa, không lỗi', $r['code'] === 302 && str_contains(http($jar('bql'), 'GET', $base . "/periods/{$periodId}")['body'], 'đã được khóa trước đó'));
     $edit = http($jar('kt'), 'GET', $base . "/readings/{$bt1Reading}/edit");
     preg_match('/name="version_token" value="([^"]+)"/', $edit['body'], $vt);
     $r = http($jar('kt'), 'POST', $base . "/readings/{$bt1Reading}/update", ['csrf_token' => csrfFrom($pp['body']), 'current_reading' => '1700', 'note' => 'sau khóa', 'version_token' => $vt[1] ?? '']);
@@ -255,9 +257,9 @@ try {
     check('AFTER_REOPEN', 'Kỹ thuật sửa chỉ số BT1 (353 kWh) -> Nháp', q($pdo, 'SELECT CONCAT(consumption, status) FROM meter_readings WHERE id = ?', [$bt1Reading]) === '353.00nhap');
     $bl = http($jar('kto'), 'GET', $base . "/periods/{$periodId}/billing")['body'];
     check('AFTER_REOPEN', 'Danh sách tính phí: BT1 "CẦN TÍNH LẠI"', str_contains($bl, 'CẦN TÍNH LẠI'));
-    $pp = http($jar('kto'), 'GET', $base . "/periods/{$periodId}");
-    http($jar('kto'), 'POST', $base . "/periods/{$periodId}/lock", ['csrf_token' => csrfFrom($pp['body'])]);
-    $msg = http($jar('kto'), 'GET', $base . "/periods/{$periodId}")['body'];
+    $pp = http($jar('bql'), 'GET', $base . "/periods/{$periodId}");
+    http($jar('bql'), 'POST', $base . "/periods/{$periodId}/lock", ['csrf_token' => csrfFrom($pp['body'])]);
+    $msg = http($jar('bql'), 'GET', $base . "/periods/{$periodId}")['body'];
     check('AFTER_REOPEN', 'Khóa lại bị chặn kèm lý do (Nháp / CẦN TÍNH LẠI)', q($pdo, 'SELECT status FROM billing_periods WHERE id = ?', [$periodId]) === 'mo_lai' && str_contains($msg, 'Chưa khóa được kỳ') && str_contains($msg, 'Nháp'));
     $ap = http($jar('bql'), 'GET', $base . "/periods/{$periodId}/approvals");
     http($jar('bql'), 'POST', $base . "/periods/{$periodId}/approvals", bulkBody(csrfFrom($ap['body']), 'reading_ids', tokensFrom($ap['body'])));
@@ -270,8 +272,8 @@ try {
     preg_match('/name="token_' . $bt1['id'] . '" value="([0-9a-f]{40})"/', $cd['body'], $tk);
     $r = http($jar('kto'), 'POST', $base . "/periods/{$periodId}/billing/confirm", bulkBody(csrfFrom($cd['body']), 'charge_ids', [(int) $bt1['id'] => $tk[1] ?? '']) . '&back=charge');
     check('AFTER_REOPEN', 'Xác nhận lại từ trang chi tiết', charge($pdo, $periodId, $A['BT1'])['status'] === 'da_xac_nhan' && str_contains($r['location'], '/charges/' . $bt1['id']));
-    $pp = http($jar('kto'), 'GET', $base . "/periods/{$periodId}");
-    http($jar('kto'), 'POST', $base . "/periods/{$periodId}/lock", ['csrf_token' => csrfFrom($pp['body'])]);
+    $pp = http($jar('bql'), 'GET', $base . "/periods/{$periodId}");
+    http($jar('bql'), 'POST', $base . "/periods/{$periodId}/lock", ['csrf_token' => csrfFrom($pp['body'])]);
     check('AFTER_REOPEN', 'Khóa lại -> Đã khóa', q($pdo, 'SELECT status FROM billing_periods WHERE id = ?', [$periodId]) === 'da_khoa');
 
     // ================================================================ Audit + log

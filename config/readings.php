@@ -14,10 +14,11 @@ return [
     ],
 
     // Nhãn trạng thái ghi số trên worklist màn Nhập chỉ số (UX, suy ra từ dữ liệu, không phải trạng thái mới).
-    // "Đã lưu nháp" và "Chờ BQL duyệt" là CÙNG một trạng thái (Nháp): nghiệp vụ không có bước "gửi duyệt" riêng.
     'worklist_status' => [
         'chua_ghi' => 'Chưa ghi',
-        'nhap' => 'Nháp · chờ BQL duyệt',
+        'draft' => 'Nháp',
+        'nhap' => 'Chờ BQL duyệt',
+        'returned' => 'Đã trả lại',
         'da_xac_nhan' => 'Đã duyệt',
     ],
 
@@ -39,6 +40,18 @@ return [
         'da_kiem_tra' => 'Đã kiểm tra — chờ xác nhận',
         'da_luu' => 'Đã lưu',
         'da_huy' => 'Đã hủy',
+    ],
+
+    // H-05 / BA #2 (07/12): cảnh báo chỉ số bất thường khi nhập tay / sửa / import.
+    // MỌI NGƯỠNG ĐANG TẮT (null) cho đến khi BA duyệt giá trị. Khi bật: vượt ngưỡng → bắt buộc nhập lý do
+    // (lưu vào ghi chú chỉ số + audit); không chặn cứng, không kiểm tra lại chỉ số đã lưu, không thêm cột CSDL.
+    'anomaly' => [
+        // Tiêu thụ tối đa mỗi kỳ theo tiện ích (kWh / m³), ví dụ 'dien' => '2000'. null = không kiểm tra.
+        'max_consumption' => ['dien' => null, 'nuoc' => null],
+        // Tiêu thụ > N lần tiêu thụ kỳ liền trước của cùng công tơ, ví dụ '3'. null = không kiểm tra.
+        'max_ratio_to_previous' => null,
+        // Cột tùy chọn trong file import để ghi lý do vượt ngưỡng cho từng tiện ích của dòng.
+        'import_reason_headers' => ['dien' => 'Lý do vượt ngưỡng điện', 'nuoc' => 'Lý do vượt ngưỡng nước'],
     ],
 
     'import' => [

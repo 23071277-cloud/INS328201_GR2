@@ -6,6 +6,10 @@ $pendingConfirm = $batch['status'] === 'da_kiem_tra';
 $analysis = $batch['analysis'];
 $control = $pendingConfirm && $analysis !== null ? $analysis['control'] : ['status' => $batch['control'] === null ? 'missing' : ((float) $batch['control_total_diff'] === 0.0 ? 'match' : 'mismatch'), 'details' => $batch['control']];
 ?>
+<?php
+$detailBackHref = base_url('/periods/' . (int)$batch['billing_period_id']);
+require BASE_PATH . '/resources/views/partials/detail_back.php';
+?>
 <div class="page-head">
     <div>
         <h1 class="page-title"><?= e(t('import_show.batch', ['id' => (int) $batch['id']])) ?> — <?= e($batch['file_name']) ?></h1>

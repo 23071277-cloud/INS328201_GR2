@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Controllers\AlertController;
+use App\Controllers\AssistantController;
 use App\Controllers\LocaleController;
 use App\Controllers\HelpController;
 use App\Controllers\AlertRuleController;
@@ -27,6 +28,7 @@ use App\Controllers\MeterReadingController;
 use App\Controllers\MeterController;
 use App\Controllers\ParkingVehicleController;
 use App\Controllers\RecommendationRuleController;
+use App\Controllers\RecommendationDecisionController;
 use App\Controllers\ReportController;
 use App\Controllers\PeriodBillEmailController;
 use App\Controllers\PeriodClosingController;
@@ -37,8 +39,11 @@ use App\Controllers\TariffController;
 use App\Controllers\PaymentCallbackController;
 use App\Controllers\PaymentController;
 use App\Controllers\TariffProposalController;
+use App\Controllers\TechnicianTaskController;
 use App\Controllers\UserController;
+use App\Controllers\WorkCalendarController;
 use App\Controllers\ZoneController;
+use App\Controllers\UserNotificationController;
 
 /** @var \App\Core\Router $router */
 $router->get('/billing-adjustments', [\App\Controllers\BillingAdjustmentController::class, 'index'], ['auth','rbac:billing_adjustments.view']);
@@ -53,6 +58,8 @@ $router->post('/billing-adjustments/{id}/withdraw', [\App\Controllers\BillingAdj
 // FN-01.01 / FN-01.02 - Đăng nhập / Đăng xuất
 $router->get('/login', [AuthController::class, 'showLogin']);
 $router->post('/login', [AuthController::class, 'login'], ['csrf']);
+$router->get('/auth/google', [AuthController::class, 'googleRedirect']);
+$router->get('/auth/google/callback', [AuthController::class, 'googleCallback']);
 $router->post('/logout', [AuthController::class, 'logout'], ['auth', 'csrf']);
 // Đổi ngôn ngữ giao diện vi / en (tuỳ chọn hiển thị trong session, như đăng xuất: không gắn quyền nghiệp vụ, không ghi DB)
 $router->post('/locale', [LocaleController::class, 'switch'], ['auth', 'csrf']);
@@ -61,8 +68,14 @@ $router->post('/locale', [LocaleController::class, 'switch'], ['auth', 'csrf']);
 // phép, để chứng minh pipeline auth -> rbac hoạt động thật (không bỏ qua).
 $router->get('/', [DashboardController::class, 'index'], ['auth', 'rbac:dashboard.view']);
 $router->get('/dashboard', [DashboardController::class, 'index'], ['auth', 'rbac:dashboard.view']);
-// Hướng dẫn sử dụng theo vai trò (chỉ đọc, mọi vai trò đã đăng nhập)
+$router->get('/technical-tasks', [TechnicianTaskController::class, 'index'], ['auth', 'rbac:alerts.update_verification', 'rbac:recommendation_actions.update']);
+$router->get('/work-calendar', [WorkCalendarController::class, 'index'], ['auth', 'rbac:work_calendar.view']);
+$router->get('/work-calendar/events', [WorkCalendarController::class, 'events'], ['auth', 'rbac:work_calendar.view']);
+// H??ng d?n s? d?ng theo vai tr? (ch? ??c, m?i vai tr? ?? ??ng nh?p)
 $router->get('/help', [HelpController::class, 'index'], ['auth']);
+$router->get('/notifications', [UserNotificationController::class, 'index'], ['auth']);
+$router->post('/notifications/read-all', [UserNotificationController::class, 'readAll'], ['auth', 'csrf']);
+$router->post('/notifications/{id}/read', [UserNotificationController::class, 'read'], ['auth', 'csrf']);
 
 // ============================================================================
 // FN-02 Quản lý dữ liệu danh mục (STEP 6)
@@ -87,7 +100,7 @@ $masterDataRoutes = static function (\App\Core\Router $router, string $prefix, s
 
 // FN-02.01 Tòa nhà
 $masterDataRoutes($router, 'buildings', 'buildings', BuildingController::class);
-// FN-02.02 Khu vực
+// FN-02.02 Khu vá»±c
 $masterDataRoutes($router, 'zones', 'zones', ZoneController::class);
 // FN-02.03 Căn hộ
 $masterDataRoutes($router, 'apartments', 'apartments', ApartmentController::class);
@@ -101,7 +114,7 @@ $router->get('/residents/{id}/edit', [ResidentController::class, 'edit'], ['auth
 $router->post('/residents/{id}/update', [ResidentController::class, 'update'], ['auth', 'rbac:residents.update', 'csrf']);
 $router->post('/residents/{id}/deactivate', [ResidentController::class, 'deactivate'], ['auth', 'rbac:residents.deactivate', 'csrf']);
 
-// FN-02.06 Phương tiện gửi xe (xem ở GET /apartments/{id})
+// FN-02.06 PhÆ°Æ¡ng tiá»‡n gá»­i xe (xem á»Ÿ GET /apartments/{id})
 $router->get('/apartments/{id}/vehicles/edit', [ParkingVehicleController::class, 'edit'], ['auth', 'rbac:vehicles.update']);
 $router->post('/apartments/{id}/vehicles', [ParkingVehicleController::class, 'update'], ['auth', 'rbac:vehicles.update', 'csrf']);
 
@@ -138,15 +151,16 @@ $router->post('/tariff-proposals/{id}/reject', [TariffProposalController::class,
 // Không có "trả lại" chỉ số (BLOCKED B6) hay thay đồng hồ (BLOCKED B5).
 // ============================================================================
 
-// FN-04.01 Kỳ ghi chỉ số
+// FN-04.01 Ká»³ ghi chá»‰ sá»‘
 $router->get('/periods', [BillingPeriodController::class, 'index'], ['auth', 'rbac:billing_periods.view']);
 $router->get('/periods/create', [BillingPeriodController::class, 'create'], ['auth', 'rbac:billing_periods.create']);
 $router->post('/periods', [BillingPeriodController::class, 'store'], ['auth', 'rbac:billing_periods.create', 'csrf']);
 $router->get('/periods/{id}', [BillingPeriodController::class, 'show'], ['auth', 'rbac:billing_periods.view']);
 
-// FN-04.02 Nhập tay
+// FN-04.02 Nháº­p tay
 $router->get('/periods/{id}/readings/create', [MeterReadingController::class, 'create'], ['auth', 'rbac:meter_readings.create']);
 $router->post('/periods/{id}/readings', [MeterReadingController::class, 'store'], ['auth', 'rbac:meter_readings.create', 'csrf']);
+$router->post('/periods/{id}/readings/submit-all', [MeterReadingController::class, 'submitAll'], ['auth', 'rbac:meter_readings.create', 'csrf']);
 
 // FN-04.03 / 04.05 Import Excel + control total
 $router->get('/periods/{id}/imports/create', [ImportController::class, 'create'], ['auth', 'rbac:meter_readings.import']);
@@ -157,14 +171,23 @@ $router->post('/imports/{id}/confirm', [ImportController::class, 'confirm'], ['a
 $router->post('/imports/{id}/cancel', [ImportController::class, 'cancel'], ['auth', 'rbac:meter_readings.import', 'csrf']);
 
 // FN-04.08 Phê duyệt (từng bản / theo lô)
+$router->get('/reading-approvals', [ReadingApprovalController::class, 'selectPeriod'], ['auth', 'rbac:meter_readings.approve']);
 $router->get('/periods/{id}/approvals', [ReadingApprovalController::class, 'index'], ['auth', 'rbac:meter_readings.approve']);
 $router->post('/periods/{id}/approvals', [ReadingApprovalController::class, 'store'], ['auth', 'rbac:meter_readings.approve', 'csrf']);
+$router->post('/periods/{id}/approvals/{readingId}/return', [ReadingApprovalController::class, 'returnReading'], ['auth', 'rbac:meter_readings.approve', 'csrf']);
 
 // FN-04.09 Tra cứu + FN-04.07 Sửa trước khoá kỳ
 $router->get('/readings', [MeterReadingController::class, 'index'], ['auth', 'rbac:meter_readings.view']);
+$router->get('/readings/input', [MeterReadingController::class, 'enter'], ['auth', 'rbac:meter_readings.create']);
+$router->get('/readings/import', [ImportController::class, 'importDirect'], ['auth', 'rbac:meter_readings.import']);
+// H-02: xuất CSV theo bộ lọc trang danh sách (chỉ đọc). Phải đứng TRƯỚC /readings/{id}.
+$router->get('/readings/export', [MeterReadingController::class, 'export'], ['auth', 'rbac:meter_readings.view']);
 $router->get('/readings/{id}', [MeterReadingController::class, 'show'], ['auth', 'rbac:meter_readings.view']);
 $router->get('/readings/{id}/edit', [MeterReadingController::class, 'edit'], ['auth', 'rbac:meter_readings.update']);
 $router->post('/readings/{id}/update', [MeterReadingController::class, 'update'], ['auth', 'rbac:meter_readings.update', 'csrf']);
+$router->post('/readings/{id}/submit', [MeterReadingController::class, 'submit'], ['auth', 'rbac:meter_readings.create', 'csrf']);
+
+
 
 // ============================================================================
 // FN-05 Tính tiêu thụ, chi phí & chốt kỳ (STEP 9). Không có route phát hành phiếu (FN-09.02),
@@ -194,7 +217,7 @@ $router->post('/periods/{id}/reopen', [PeriodClosingController::class, 'reopen']
 $router->get('/periods/{id}/bill-emails', [PeriodBillEmailController::class, 'index'], ['auth', 'rbac:email_notifications.view']);
 $router->post('/periods/{id}/bill-emails/send', [PeriodBillEmailController::class, 'send'], ['auth', 'rbac:email_notifications.send', 'csrf']);
 $router->post('/periods/{id}/bill-emails/retry-failed', [PeriodBillEmailController::class, 'retryFailed'], ['auth', 'rbac:email_notifications.send', 'csrf']);
-// Gửi phiếu phí qua Zalo (ZNS) theo kỳ - cùng quyền với gửi email
+// G?i phi?u ph? qua Zalo (ZNS) theo k? - c?ng quy?n v?i g?i email
 $router->post('/periods/{id}/bill-zalo/send', [PeriodBillZaloController::class, 'send'], ['auth', 'rbac:zalo_notifications.send', 'csrf']);
 $router->post('/periods/{id}/bill-zalo/retry-failed', [PeriodBillZaloController::class, 'retryFailed'], ['auth', 'rbac:zalo_notifications.send', 'csrf']);
 
@@ -226,11 +249,11 @@ $router->post('/targets/{id}/update', [ConsumptionTargetController::class, 'upda
 // FN-07 Cảnh báo & xử lý bất thường (STEP 11). Không có khuyến nghị (FN-08), lịch/ảnh/hạn kiểm tra (FN-10.01).
 // ============================================================================
 
-// FN-07.01 Quy tắc ngưỡng
+// FN-07.01 Quy táº¯c ngÆ°á»¡ng
 $router->get('/alert-rules', [AlertRuleController::class, 'index'], ['auth', 'rbac:alert_rules.view']);
 $router->get('/alert-rules/create', [AlertRuleController::class, 'create'], ['auth', 'rbac:alert_rules.manage']);
 $router->post('/alert-rules', [AlertRuleController::class, 'store'], ['auth', 'rbac:alert_rules.manage', 'csrf']);
-$router->get('/alert-rules/{id}', [AlertRuleController::class, 'show'], ['auth', 'rbac:alert_rules.view']); // ?period_id= chạy thử
+$router->get('/alert-rules/{id}', [AlertRuleController::class, 'show'], ['auth', 'rbac:alert_rules.view']); // ?period_id= cháº¡y thá»­
 $router->get('/alert-rules/{id}/edit', [AlertRuleController::class, 'edit'], ['auth', 'rbac:alert_rules.manage']);
 $router->post('/alert-rules/{id}/update', [AlertRuleController::class, 'update'], ['auth', 'rbac:alert_rules.manage', 'csrf']);
 $router->post('/alert-rules/{id}/status', [AlertRuleController::class, 'status'], ['auth', 'rbac:alert_rules.manage', 'csrf']);
@@ -238,12 +261,14 @@ $router->post('/alert-rules/{id}/status', [AlertRuleController::class, 'status']
 // FN-07.02 - 07.10 Cảnh báo
 $router->get('/alerts', [AlertController::class, 'index'], ['auth', 'rbac:alerts.view']);
 $router->post('/alerts/evaluate', [AlertController::class, 'evaluate'], ['auth', 'rbac:alerts.evaluate', 'csrf']);
+$router->post('/alerts/evaluate-buildings', [AlertController::class, 'evaluateBuildings'], ['auth', 'rbac:alerts.evaluate', 'csrf']);
 $router->get('/alerts/create', [AlertController::class, 'create'], ['auth', 'rbac:alerts.create_manual']);
 $router->post('/alerts', [AlertController::class, 'store'], ['auth', 'rbac:alerts.create_manual', 'csrf']);
 $router->get('/alerts/{id}', [AlertController::class, 'show'], ['auth', 'rbac:alerts.view']);
 $router->post('/alerts/{id}/review', [AlertController::class, 'review'], ['auth', 'rbac:alerts.review', 'csrf']);
 $router->post('/alerts/{id}/priority', [AlertController::class, 'priority'], ['auth', 'rbac:alerts.review', 'csrf']);
 $router->post('/alerts/{id}/request-verification', [AlertController::class, 'requestVerification'], ['auth', 'rbac:alerts.request_verification', 'csrf']);
+$router->post('/alerts/{id}/verification-due', [AlertController::class, 'updateVerificationDue'], ['auth', 'rbac:alerts.request_verification', 'csrf']);
 $router->post('/alerts/{id}/verification-result', [AlertController::class, 'verificationResult'], ['auth', 'rbac:alerts.update_verification', 'csrf']);
 $router->post('/alerts/{id}/confirm', [AlertController::class, 'confirm'], ['auth', 'rbac:alerts.confirm', 'csrf']);
 $router->post('/alerts/{id}/close', [AlertController::class, 'close'], ['auth', 'rbac:alerts.close', 'csrf']);
@@ -266,6 +291,9 @@ $router->get('/recommendation-rules/{id}/edit', [RecommendationRuleController::c
 $router->post('/recommendation-rules/{id}/update', [RecommendationRuleController::class, 'update'], ['auth', 'rbac:recommendation_rules.manage', 'csrf']);
 $router->post('/recommendation-rules/{id}/status', [RecommendationRuleController::class, 'status'], ['auth', 'rbac:recommendation_rules.manage', 'csrf']);
 $router->post('/alerts/{id}/recommendations', [AlertController::class, 'generateRecommendations'], ['auth', 'rbac:recommendations.generate', 'csrf']);
+$router->post('/recommendations/{type}/{id}/decide', [RecommendationDecisionController::class, 'decide'], ['auth', 'rbac:recommendations.decide', 'csrf']);
+$router->post('/recommendation-decisions/{id}/actions', [RecommendationDecisionController::class, 'createAction'], ['auth', 'rbac:recommendation_actions.create', 'csrf']);
+$router->post('/recommendation-actions/{id}/{operation}', [RecommendationDecisionController::class, 'action'], ['auth', 'rbac:recommendation_actions.update', 'csrf']);
 
 // ============================================================================
 // FN-09 Dashboard & báo cáo (STEP 13). CHỈ ĐỌC. Dashboard: GET /dashboard (DashboardController, ở đầu file).
@@ -274,6 +302,7 @@ $router->get('/charges/{id}/notice', [BillNoticeController::class, 'show'], ['au
 $router->get('/periods/{id}/notices', [BillNoticeController::class, 'period'], ['auth', 'rbac:bills.view']);
 $router->get('/reports/utility', [ReportController::class, 'utility'], ['auth', 'rbac:reports.view']);
 $router->get('/reports/utility/export', [ReportController::class, 'export'], ['auth', 'rbac:reports.export']);
+$router->post('/reports/utility/ai-analysis', [ReportController::class, 'analyze'], ['auth', 'rbac:reports.ai_create', 'csrf']);
 
 // ============================================================================
 // STEP 15 - FN-01.03 Quản lý tài khoản, FN-01.06 Tra cứu audit, FN-01.07 Tham số hệ thống
@@ -310,8 +339,13 @@ $router->get('/email-notifications', [EmailNotificationController::class, 'index
 $router->get('/email-notifications/{id}', [EmailNotificationController::class, 'show'], ['auth', 'rbac:email_notifications.view']);
 $router->post('/email-notifications/{id}/retry', [EmailNotificationController::class, 'retry'], ['auth', 'rbac:email_notifications.send', 'csrf']);
 
-// Gửi phiếu phí qua Zalo (ZNS) + Hộp thư Zalo
+// G?i phi?u ph? qua Zalo (ZNS) + H?p th? Zalo
 $router->post('/charges/{id}/zalo', [ZaloNotificationController::class, 'send'], ['auth', 'rbac:zalo_notifications.send', 'csrf']);
 $router->get('/zalo-notifications', [ZaloNotificationController::class, 'index'], ['auth', 'rbac:zalo_notifications.view']);
 $router->get('/zalo-notifications/{id}', [ZaloNotificationController::class, 'show'], ['auth', 'rbac:zalo_notifications.view']);
 $router->post('/zalo-notifications/{id}/retry', [ZaloNotificationController::class, 'retry'], ['auth', 'rbac:zalo_notifications.send', 'csrf']);
+
+// Energy AI Assistant (Gemini function calling, chi doc)
+$router->post('/assistant/chat', [AssistantController::class, 'chat'], ['auth', 'rbac:assistant.use', 'csrf']);
+$router->get('/assistant/history', [AssistantController::class, 'history'], ['auth', 'rbac:assistant.use']);
+$router->post('/assistant/reset', [AssistantController::class, 'reset'], ['auth', 'rbac:assistant.use', 'csrf']);

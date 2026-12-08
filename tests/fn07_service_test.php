@@ -15,6 +15,7 @@ if ($testDb === '' || $testDb === 'energy_dss') {
 }
 
 require dirname(__DIR__) . '/bootstrap.php';
+require_once __DIR__ . '/support/reading_workflow.php'; // Phase 1: meter registration date + technician submit step
 $_ENV['DB_DATABASE'] = $testDb;
 restore_error_handler();
 restore_exception_handler();
@@ -137,7 +138,7 @@ function race(string $db, array $jobs): array
 }
 
 $readings = new MeterReadingService();
-$approval = new ReadingApprovalService();
+$approval = new SubmittingReadingApprovalService();
 $rules = new AlertRuleService();
 $eval = new AlertEvaluationService();
 $alerts = new AlertService();
@@ -169,7 +170,7 @@ $rule = static fn (array $over = []): array => array_merge(['name' => 'Rule test
 // =========================================================== FIXTURE
 $pdo->exec("INSERT INTO users (id, username, password_hash, full_name, role, status) SELECT 5, 'kythuat02', password_hash, 'Kỹ thuật 2', 'ky_thuat', 'hoat_dong' FROM users WHERE id = 2");
 actAs(BQL, 'bql');
-$m9 = (int) (new MeterService())->create(['apartment_id' => '3', 'meter_code' => 'CC2305-KD', 'utility_type' => 'dien', 'usage_type' => 'kinh_doanh', 'display_label' => 'KD', 'initial_reading' => '1000']);
+$m9 = (int) (testMeterService())->create(['apartment_id' => '3', 'meter_code' => 'CC2305-KD', 'utility_type' => 'dien', 'usage_type' => 'kinh_doanh', 'display_label' => 'KD', 'initial_reading' => '1000']);
 $rd = [];
 foreach ([1 => '1800', 2 => '232', 3 => '800', 4 => '160', 5 => '600', 6 => '74', 7 => '5', 8 => '0'] as $meter => $csc) {
     $rd[$meter] = enter(JUL, $meter, $csc);
@@ -224,7 +225,7 @@ $snap = json_decode((string) q($pdo, "SELECT new_value FROM audit_logs WHERE act
 check($G, '… snapshot quy tắc + DTO FN-06 trong audit CREATE_ALERT_AUTO; lịch sử (∅ → Mới)', ($snap['rule_snapshot']['threshold_value'] ?? '') === '30.0000' && ($snap['comparison']['baseline_value'] ?? '') === '343.00'
     && (int) q($pdo, 'SELECT COUNT(*) FROM alert_status_history WHERE alert_id = ? AND old_status IS NULL AND new_status = ?', [$a1, 'moi']) === 1);
 check($G, 'baseline thiếu (S01, CC2305-KD) / baseline 0 (CC2306) / % so baseline 0 (CC2305 SH = 0%) → không sinh, có lý do',
-    ($r['skipped']['Không có baseline hiệu lực (BR-26)'] ?? 0) === 2 && ($r['skipped']['% so baseline không xác định (baseline = 0)'] ?? 0) === 1 && ($r['skipped']['Trong ngưỡng'] ?? 0) === 1, json_encode($r['skipped'], JSON_UNESCAPED_UNICODE));
+    ($r['skipped']['Không có baseline hiệu lực'] ?? 0) === 2 && ($r['skipped']['% so baseline không xác định (baseline = 0)'] ?? 0) === 1 && ($r['skipped']['Trong ngưỡng'] ?? 0) === 1, json_encode($r['skipped'], JSON_UNESCAPED_UNICODE));
 $r = $eval->evaluatePeriod(JUL, 1);
 check($G, 'chạy lại → 0 mới, 1 đã có; vẫn 1 cảnh báo (BR-40)', $r['created'] === [] && $r['duplicates'] === 1 && (int) q($pdo, 'SELECT COUNT(*) FROM alerts WHERE alert_rule_id = 1') === 1);
 $rGt = $rules->create($rule(['name' => 'gt 33.24', 'threshold_value' => '33.24']));
@@ -237,7 +238,7 @@ check($G, 'đúng ngưỡng (generic operator): > 33,24 → 0, ≥ 33,24 → 1; 
 $rPrev = $rules->create($rule(['name' => 'kỳ trước > 20%', 'compare_base' => 'ky_truoc', 'threshold_value' => '20']));
 $r = $eval->evaluatePeriod(JUL, $rPrev);
 check($G, 'mốc kỳ trước: BT1 +33,24% sinh; CC2306 (kỳ trước 0 → % null) và CC2305-KD (không có kỳ trước) bỏ qua, không coi null = 0',
-    count($r['created']) === 1 && ($r['skipped']['% so kỳ trước không xác định (kỳ trước = 0)'] ?? 0) === 1 && ($r['skipped']['Không có dữ liệu kỳ trước (BR-26)'] ?? 0) === 1, json_encode($r['skipped'], JSON_UNESCAPED_UNICODE));
+    count($r['created']) === 1 && ($r['skipped']['% so kỳ trước không xác định (kỳ trước = 0)'] ?? 0) === 1 && ($r['skipped']['Không có dữ liệu kỳ trước'] ?? 0) === 1, json_encode($r['skipped'], JSON_UNESCAPED_UNICODE));
 $rAbs = $rules->create($rule(['name' => 'tuyệt đối > 90 kWh', 'compare_base' => 'gia_tri_tuyet_doi', 'threshold_value' => '90']));
 $r = $eval->evaluatePeriod(JUL, $rAbs);
 check($G, 'nhiều công tơ: tuyệt đối > 90 kWh → 4 cảnh báo (BT1, S01, CC2305 SH + KD riêng từng công tơ)', count($r['created']) === 4
@@ -254,13 +255,14 @@ enter($aug, 1, '1900', false);
 $r = $eval->evaluatePeriod($aug, $rAbs);
 check($G, 'chỉ số còn Nháp → không đánh giá (BR-11, J-22)', $r['created'] === [] && ($r['skipped']['Chưa đủ dữ liệu đã xác nhận (incomplete)'] ?? 0) === 1, json_encode($r['skipped'], JSON_UNESCAPED_UNICODE));
 // baseline có nguồn đã đổi
+// Phase 1: các lý do bỏ qua đã bỏ mã nội bộ (BR-xx, FN-xx) khi dọn chữ giao diện 18/10 - khóa so sánh cập nhật theo chuỗi hiện hành
 $rStale = $rules->create($rule(['name' => 'baseline > 10%', 'threshold_value' => '10']));
 $pdo->exec("UPDATE billing_periods SET status = 'mo_lai' WHERE id = " . JUN);
-actAs(KT, 'ky_thuat');
+actAs(BQL, 'bql'); // Phase 1: chỉ BQL được điều chỉnh chỉ số đã duyệt
 $readings->update(1, ['current_reading' => '1350', 'note' => 'sửa thử', 'version_token' => MeterReadingService::versionToken($readings->find(1))]);
 actAs(BQL, 'bql');
 $r = $eval->evaluatePeriod(JUL, $rStale);
-check($G, 'baseline có dữ liệu nguồn đã đổi (kỳ nguồn 06/2024 mở lại + sửa) → 2 công tơ có baseline từ kỳ đó bị bỏ qua, không dùng như dữ liệu chắc chắn', $r['created'] === [] && ($r['skipped']['Baseline có dữ liệu nguồn đã thay đổi — không dùng (NEED BA)'] ?? 0) === 2, json_encode($r['skipped'], JSON_UNESCAPED_UNICODE));
+check($G, 'baseline có dữ liệu nguồn đã đổi (kỳ nguồn 06/2024 mở lại + sửa) → 2 công tơ có baseline từ kỳ đó bị bỏ qua, không dùng như dữ liệu chắc chắn', $r['created'] === [] && ($r['skipped']['Baseline có dữ liệu nguồn đã thay đổi — không dùng'] ?? 0) === 2, json_encode($r['skipped'], JSON_UNESCAPED_UNICODE));
 actAs(KT, 'ky_thuat');
 $readings->update(1, ['current_reading' => '1343', 'note' => 'trả lại', 'version_token' => MeterReadingService::versionToken($readings->find(1))]);
 actAs(BQL, 'bql');
@@ -278,7 +280,7 @@ actAs(KTO, 'ke_toan');
 (new BillingCalculationService())->calculateApartment(JUL, 1);
 actAs(BQL, 'bql');
 $r = $eval->evaluatePeriod(JUL, $rCost);
-check($G, 'chi phí kỳ 07 khi bản tính mới Đã tính (chưa xác nhận) → bỏ qua (S5)', $r['created'] === [] && ($r['skipped']['Bản tính chưa xác nhận / CẦN TÍNH LẠI (FN-05)'] ?? 0) === 1);
+check($G, 'chi phí kỳ 07 khi bản tính mới Đã tính (chưa xác nhận) → bỏ qua (S5)', $r['created'] === [] && ($r['skipped']['Bản tính chưa xác nhận / CẦN TÍNH LẠI'] ?? 0) === 1);
 check($G, 'không có quy tắc "mục tiêu" trong schema — FN-07 không tự coi thiếu mục tiêu = 0 (BLOCKED, chỉ ghi nhận)', !array_key_exists('muc_tieu', config('alerts.compare_base')));
 check($G, 'audit tóm tắt EVALUATE_ALERT_RULES', auditCount($pdo, 'EVALUATE_ALERT_RULES') >= 10);
 
@@ -297,8 +299,8 @@ expectError($G, 'công tơ không tồn tại', 'meter_id', $mk(['meter_id' => '
 expectError($G, 'công tơ không thuộc căn', 'meter_id', $mk(['meter_id' => '3']), 'không thuộc căn');
 expectError($G, 'công tơ khác tiện ích', 'meter_id', $mk(['meter_id' => '1']), 'tiện ích');
 actAs(BQL, 'bql');
-$deadMeter = (int) (new MeterService())->create(['apartment_id' => '1', 'meter_code' => 'BT1-NUOC-OLD', 'utility_type' => 'nuoc', 'usage_type' => 'sinh_hoat', 'display_label' => 'cũ', 'initial_reading' => '0']);
-(new MeterService())->deactivate($deadMeter);
+$deadMeter = (int) (testMeterService())->create(['apartment_id' => '1', 'meter_code' => 'BT1-NUOC-OLD', 'utility_type' => 'nuoc', 'usage_type' => 'sinh_hoat', 'display_label' => 'cũ', 'initial_reading' => '0']);
+(testMeterService())->deactivate($deadMeter);
 actAs(KT, 'ky_thuat');
 expectError($G, 'công tơ đã ngừng', 'meter_id', $mk(['meter_id' => (string) $deadMeter]), 'ngừng');
 expectError($G, 'thiếu mô tả → "Vui lòng mô tả hiện tượng bất thường."', 'description', $mk(['description' => '  ']), 'Vui lòng mô tả');

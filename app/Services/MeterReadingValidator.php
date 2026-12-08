@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Core\Decimal;
+use App\Repositories\BillingPeriodRepository;
 
 /**
  * FN-04.04 Kiểm tra hợp lệ chỉ số - MỘT bộ quy tắc dùng chung cho nhập tay (04.02),
@@ -31,8 +32,11 @@ final class MeterReadingValidator
             $errors[] = ['code' => $code, 'field' => $field, 'message' => $message, 'meter_reset' => $reset];
         };
 
-        if (($ctx['period']['status'] ?? '') === 'da_khoa') {
-            $add('VAL-04.04', '_', 'Kỳ đã khóa, không thể thay đổi chỉ số.');
+        if (!BillingPeriodRepository::acceptsReadings($ctx['period'])) {
+            $message = ($ctx['period']['status'] ?? '') === 'da_khoa'
+                ? 'Kỳ đã khóa, không thể thay đổi chỉ số.'
+                : 'Kỳ này không ở trạng thái cho phép thay đổi chỉ số.';
+            $add('VAL-04.04', '_', $message);
         }
         if (($ctx['meter']['status'] ?? '') !== 'hoat_dong' || ($ctx['meter']['apartment_status'] ?? '') !== 'hoat_dong') {
             $add('VAL-04.05', '_', 'Công tơ không còn hoạt động.');

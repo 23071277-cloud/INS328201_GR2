@@ -25,11 +25,22 @@ class Flash
         self::push('info', $message);
     }
 
+    public static function warning(string $message): void
+    {
+        self::push('warning', $message);
+    }
+
     private static function push(string $type, string $message): void
     {
         $messages = Session::get('flash_' . $type, []);
         $messages[] = $message;
         Session::put('flash_' . $type, $messages);
+
+        // Persist at emission time; rendering and reloads never create another row.
+        $userId = (int) Session::get('user_id', 0);
+        if ($userId > 0) {
+            \App\Services\UserNotificationService::record($userId, $type, $message);
+        }
     }
 
     /** @return string[] */

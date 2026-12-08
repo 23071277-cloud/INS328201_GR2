@@ -1,0 +1,193 @@
+
+/* Energy & Utility DSS — Hybrid v2 / Payments / approved option 2.
+   Page-scoped design only; no backend, routes, payment data, or business rules modified. */
+body.hybrid-v2:has(.hv-payments) .app-content {
+  max-width: none;
+  padding: 23px 26px 48px;
+  background: #f4f7fb;
+}
+.hybrid-v2 .hv-payments {
+  --pay-navy: #112d50;
+  --pay-blue: #1768b8;
+  --pay-green: #0b9861;
+  --pay-orange: #df8b13;
+  --pay-red: #d8494f;
+  --pay-line: #dfebf5;
+  max-width: 1580px;
+  margin: 0 auto;
+  color: var(--pay-navy);
+  font-size: 13px;
+}
+/* Topbar already has page location; visually hide only duplicate content breadcrumb. */
+.hybrid-v2 .app-content:has(.hv-payments) > .breadcrumb {
+  display: none;
+}
+.hybrid-v2 .hv-payments .ui-icon { width: 19px; height: 19px; }
+.hybrid-v2 .hv-payments .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 41px;
+  padding: 9px 15px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 750;
+  white-space: normal;
+  text-align: center;
+}
+.hybrid-v2 .hv-payments .btn--primary { color: #fff; background: #1762aa; border: 1px solid #1762aa; }
+.hybrid-v2 .hv-payments .btn--primary:hover { background: #104e91; }
+.hybrid-v2 .hv-payments .btn--ghost { color: #24588c; border: 1px solid #d9e5f2; background: #fff; }
+.hybrid-v2 .hv-payments .btn--ghost:hover { background: #f2f8ff; border-color: #aac9e9; }
+/* Simple title, no oversized decorative header or fabricated chart. */
+.hybrid-v2 .hv-pay-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin: 2px 0 19px;
+}
+.hybrid-v2 .hv-pay-header__identity { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.hybrid-v2 .hv-pay-header__icon {
+  width: 53px;
+  height: 53px;
+  flex: 0 0 53px;
+  display: grid;
+  place-items: center;
+  background: #e7f1ff;
+  border-radius: 13px;
+  color: #166ac0;
+}
+.hybrid-v2 .hv-pay-header__icon .ui-icon { width: 27px; height: 27px; }
+.hybrid-v2 .hv-pay-header h1 { font-size: clamp(25px, 2.2vw, 31px); line-height: 1.2; letter-spacing: -.035em; font-weight: 820; margin: 0; color: #102a4b; }
+.hybrid-v2 .hv-pay-header p { margin: 5px 0 0; color: #7186a1; font-size: 12.5px; }
+.hybrid-v2 .hv-pay-header__review { flex: 0 0 auto; }
+/* Period selector */
+.hybrid-v2 .hv-pay-period-panel,
+.hybrid-v2 .hv-pay-panel,
+.hybrid-v2 .hv-pay-kpi {
+  background: #fff;
+  border: 1px solid var(--pay-line);
+  border-radius: 13px;
+  box-shadow: 0 3px 14px rgba(20, 52, 84, .035);
+}
+.hybrid-v2 .hv-pay-period-panel { padding: 18px 20px; margin-bottom: 17px; }
+.hybrid-v2 .hv-pay-period-form { display: flex; gap: 12px; align-items: end; flex-wrap: wrap; }
+.hybrid-v2 .hv-pay-period-form .form-group { min-width: 240px; margin: 0; }
+.hybrid-v2 .hv-pay-period-form label { display: block; color: #496482; font-size: 12px; font-weight: 730; margin: 0 0 7px; }
+.hybrid-v2 .hv-pay-period-form select { width: 255px; max-width: 100%; min-height: 42px; border: 1px solid #d8e5f3; border-radius: 9px; }
+.hybrid-v2 .hv-pay-period-form .btn { min-width: 92px; min-height: 42px; }
+.hybrid-v2 .hv-pay-notice { margin: 0 0 17px; }
+/* Four compact KPIs across one row, as approved in option 2. */
+.hybrid-v2 .hv-pay-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 13px; margin: 0 0 17px; }
+.hybrid-v2 .hv-pay-kpi {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+  min-height: 127px;
+  padding: 17px 15px 16px;
+  --kpi-tone: var(--pay-blue);
+  --kpi-soft: #eaf3ff;
+  border-bottom: 2px solid var(--kpi-tone);
+}
+.hybrid-v2 .hv-pay-kpi--green { --kpi-tone: var(--pay-green); --kpi-soft: #e5f7ee; }
+.hybrid-v2 .hv-pay-kpi--orange { --kpi-tone: var(--pay-orange); --kpi-soft: #fff1df; }
+.hybrid-v2 .hv-pay-kpi--red { --kpi-tone: var(--pay-red); --kpi-soft: #fce9ed; }
+.hybrid-v2 .hv-pay-kpi__icon { flex: 0 0 42px; width: 42px; height: 42px; border-radius: 10px; background: var(--kpi-soft); color: var(--kpi-tone); display: grid; place-items: center; }
+.hybrid-v2 .hv-pay-kpi__icon .ui-icon { width: 22px; height: 22px; }
+.hybrid-v2 .hv-pay-kpi__main { min-width: 0; flex: 1; }
+.hybrid-v2 .hv-pay-kpi h2 { margin: 0 0 9px; color: #607996; font-size: 11.5px; line-height: 1.5; font-weight: 750; }
+.hybrid-v2 .hv-pay-kpi h2 small { font-size: inherit; color: #7087a2; font-weight: 600; }
+.hybrid-v2 .hv-pay-kpi strong { display: block; font-size: clamp(18px, 1.7vw, 24px); line-height: 1.15; font-weight: 820; color: #153657; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.hybrid-v2 .hv-pay-kpi--green strong { color: #087c52; }
+.hybrid-v2 .hv-pay-kpi--red strong { color: #c52f40; }
+.hybrid-v2 .hv-pay-kpi__track { height: 6px; margin-top: 16px; background: #e7eef6; border-radius: 999px; overflow: hidden; }
+.hybrid-v2 .hv-pay-kpi__track span { display: block; height: 100%; border-radius: inherit; background: var(--kpi-tone); }
+/* Real-data status strip and contextual insight. */
+.hybrid-v2 .hv-pay-analysis { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 14px; margin-bottom: 17px; }
+.hybrid-v2 .hv-pay-panel { min-width: 0; overflow: hidden; }
+.hybrid-v2 .hv-pay-panel__head { padding: 16px 18px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; border-bottom: 1px solid #e8eff7; }
+.hybrid-v2 .hv-pay-panel__head h2 { display: flex; align-items: center; gap: 9px; color: #163758; font-size: 14.5px; line-height: 1.45; margin: 0; font-weight: 780; }
+.hybrid-v2 .hv-pay-panel__head h2 .ui-icon { color: #2371be; }
+.hybrid-v2 .hv-pay-panel__head > span,
+.hybrid-v2 .hv-pay-panel__head > small { color: #7890a9; font-size: 11px; }
+.hybrid-v2 .hv-pay-status-panel { padding-bottom: 16px; }
+.hybrid-v2 .hv-pay-status-bar { display: flex; width: calc(100% - 36px); margin: 25px 18px 20px; height: 19px; overflow: hidden; border-radius: 8px; background: #edf3f9; }
+.hybrid-v2 .hv-pay-status-bar span { height: 100%; display: block; min-width: 0; }
+.hybrid-v2 .hv-pay-status-bar .is-paid { background: #0ca476; }
+.hybrid-v2 .hv-pay-status-bar .is-unpaid { background: #f6ae44; }
+.hybrid-v2 .hv-pay-status-bar .is-review { background: #e65b62; }
+.hybrid-v2 .hv-pay-legend { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 0 18px 2px; }
+.hybrid-v2 .hv-pay-legend__item { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.hybrid-v2 .hv-pay-legend__label { color: #6d839d; font-size: 11.5px; display: inline-flex; align-items: center; gap: 6px; }
+.hybrid-v2 .hv-pay-legend__label::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #0ca476; flex: 0 0 8px; }
+.hybrid-v2 .hv-pay-legend__label--unpaid::before { background: #f6ae44; }
+.hybrid-v2 .hv-pay-legend__label--review::before { background: #e65b62; }
+.hybrid-v2 .hv-pay-legend__item strong { font-size: 17px; color: #183858; font-variant-numeric: tabular-nums; }
+.hybrid-v2 .hv-pay-legend__item small { font-size: 11px; color: #7890a9; }
+.hybrid-v2 .hv-pay-panel__empty { padding: 22px 18px; color: #798ea6; }
+.hybrid-v2 .hv-pay-insight { margin: 17px 18px; min-height: 125px; display: flex; align-items: flex-start; gap: 12px; border: 1px solid #dfebf8; background: #f1f7ff; border-radius: 11px; padding: 16px; }
+.hybrid-v2 .hv-pay-insight__icon { color: #216cc0; flex: 0 0 30px; width: 30px; height: 30px; display: grid; place-items: center; }
+.hybrid-v2 .hv-pay-insight__icon .ui-icon { width: 25px; height: 25px; }
+.hybrid-v2 .hv-pay-insight strong { display: block; color: #1c446f; font-weight: 780; font-size: 13px; line-height: 1.4; }
+.hybrid-v2 .hv-pay-insight p { color: #7189a7; line-height: 1.65; font-size: 12px; margin: 7px 0 0; }
+/* Apartments: keep original references, status badges, notice links. */
+.hybrid-v2 .hv-pay-list { margin-bottom: 17px; }
+.hybrid-v2 .hv-pay-list__head { gap: 14px; }
+.hybrid-v2 .hv-pay-list__head h2 { flex: 1 1 250px; }
+.hybrid-v2 .hv-pay-list__tools { display: grid; grid-template-columns: minmax(0,1fr) minmax(150px,170px); align-items: center; gap: 9px; flex: 0 1 520px; min-width: 0; }
+.hybrid-v2 .hv-pay-list__tools[hidden],
+.hybrid-v2 .hv-pay-filter-empty[hidden],
+.hybrid-v2 .hv-pay-table tbody tr[hidden] { display: none !important; }
+.hybrid-v2 .hv-pay-list__tools input,
+.hybrid-v2 .hv-pay-list__tools select { min-height: 39px; height: 39px; border-radius: 8px; border: 1px solid #d7e4f3; font-size: 12px; color: #345471; background: #fff; }
+.hybrid-v2 .hv-pay-list__tools input { width: 100%; min-width: 0; padding: 8px 11px; }
+.hybrid-v2 .hv-pay-list__tools select { width: 100%; min-width: 0; padding: 8px 10px; }
+.hybrid-v2 .hv-pay-table-wrap { width: 100%; overflow-x: auto; }
+.hybrid-v2 .hv-pay-table { min-width: 800px; }
+.hybrid-v2 .hv-pay-table th { color: #66809e; padding: 13px 15px; font-size: 11.5px; background: #f4f8fd; }
+.hybrid-v2 .hv-pay-table td { color: #314d6f; padding: 12px 15px; font-size: 12px; }
+.hybrid-v2 .hv-pay-table__apartment { color: #193b63 !important; font-weight: 760; }
+.hybrid-v2 .hv-pay-table code { font-size: 11.5px; color: #496a90; padding: 4px 6px; border-radius: 5px; background: #eef3f9; }
+.hybrid-v2 .hv-pay-table .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.hybrid-v2 .hv-pay-table .actions { text-align: right; }
+.hybrid-v2 .hv-pay-table .actions a { color: #1769b7; font-weight: 750; }
+.hybrid-v2 .hv-pay-table-footer { color: #8094aa; font-size: 11.5px; padding: 13px 18px; border-top: 1px solid #e7eef7; }
+.hybrid-v2 .hv-pay-filter-empty { margin: 9px 0 0; color: #9b6b16; font-weight: 660; }
+.hybrid-v2 .hv-pay-recent { margin-bottom: 22px; }
+.hybrid-v2 .hv-pay-recent .cell-wrap { max-width: 275px; }
+/* Responsive: preserve scrolling tables and readable financial figures. */
+@media (max-width: 1400px) {
+  .hybrid-v2 .hv-pay-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hybrid-v2 .hv-pay-analysis { grid-template-columns: 1fr; }
+}
+@media (max-width: 920px) {
+  .hybrid-v2 .hv-pay-list__tools { width: 100%; flex-basis: 100%; }
+}
+@media (max-width: 700px) {
+  body.hybrid-v2:has(.hv-payments) .app-content { padding: 15px 12px 35px; }
+  .hybrid-v2 .hv-pay-header { align-items: flex-start; flex-wrap: wrap; }
+  .hybrid-v2 .hv-pay-header__review { margin-left: 0; }
+  .hybrid-v2 .hv-pay-kpis { gap: 10px; }
+  .hybrid-v2 .hv-pay-kpi { padding: 13px 12px; gap: 8px; }
+  .hybrid-v2 .hv-pay-kpi__icon { flex-basis: 34px; width: 34px; height: 34px; }
+  .hybrid-v2 .hv-pay-kpi strong { font-size: 19px; }
+  .hybrid-v2 .hv-pay-legend { gap: 7px; }
+}
+@media (max-width: 500px) {
+  .hybrid-v2 .hv-pay-kpis { grid-template-columns: 1fr; }
+  .hybrid-v2 .hv-pay-period-form .form-group { flex: 1 1 100%; min-width: 0; }
+  .hybrid-v2 .hv-pay-period-form select { width: 100%; }
+  .hybrid-v2 .hv-pay-list__tools { grid-template-columns: 1fr; }
+  .hybrid-v2 .hv-pay-panel__head { align-items: flex-start; }
+}
+@media print {
+  .hybrid-v2 .hv-pay-period-panel,
+  .hybrid-v2 .hv-pay-list__tools,
+  .hybrid-v2 .hv-pay-header__review { display: none !important; }
+  .hybrid-v2 .hv-pay-kpis { grid-template-columns: repeat(2, 1fr); }
+  .hybrid-v2 .hv-pay-panel,
+  .hybrid-v2 .hv-pay-kpi { box-shadow: none; break-inside: avoid; }
+}

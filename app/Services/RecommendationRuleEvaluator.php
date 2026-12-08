@@ -52,8 +52,8 @@ class RecommendationRuleEvaluator
         if ($n < 1) {
             return self::no('Thiếu tham số N');
         }
-        $scopeType = $alert['meter_id'] !== null ? 'meter' : 'apartment';
-        $scopeId = (int) ($alert['meter_id'] ?? $alert['apartment_id']);
+        $scopeType = $alert['meter_id'] !== null ? 'meter' : (!empty($alert['building_id']) ? 'building' : 'apartment');
+        $scopeId = (int) ($alert['meter_id'] ?? $alert['building_id'] ?? $alert['apartment_id']);
         $evidence = [];
         foreach ($this->chain((int) $alert['billing_period_id'], $n) as $period) {
             if ($period === null) {
@@ -86,7 +86,9 @@ class RecommendationRuleEvaluator
             if ($period === null) {
                 return self::no("Không đủ {$n} kỳ liên tiếp", $evidence);
             }
-            $exists = $this->alerts->existsFor((int) $alert['alert_rule_id'], (int) $alert['apartment_id'], (int) ($alert['meter_id'] ?? 0), (int) $period['id']);
+            $exists = !empty($alert['building_id'])
+                ? $this->alerts->existsBuildingFor((int) $alert['alert_rule_id'], (int) $alert['building_id'], (int) $period['id'])
+                : $this->alerts->existsFor((int) $alert['alert_rule_id'], (int) $alert['apartment_id'], (int) ($alert['meter_id'] ?? 0), (int) $period['id']);
             $evidence[] = ['period' => $period['period_code'], 'alert_rule_id' => (int) $alert['alert_rule_id'], 'exceeded' => $exists];
             if (!$exists) {
                 return self::no("Kỳ {$period['period_code']}: không vượt ngưỡng quy tắc #{$alert['alert_rule_id']}", $evidence);
@@ -99,7 +101,9 @@ class RecommendationRuleEvaluator
     /** Mục tiêu căn hộ (cùng tiện ích, kỳ) tồn tại và FN-06 track() = Không đạt. Không có mục tiêu -> không thoả. */
     private function targetMissed(array $alert): array
     {
-        $target = (new ConsumptionTargetRepository())->findFor('apartment', (int) $alert['apartment_id'], $alert['utility_type'], (int) $alert['billing_period_id']);
+        $scopeType = !empty($alert['building_id']) ? 'building' : 'apartment';
+        $scopeId = (int) ($alert['building_id'] ?? $alert['apartment_id']);
+        $target = (new ConsumptionTargetRepository())->findFor($scopeType, $scopeId, $alert['utility_type'], (int) $alert['billing_period_id']);
         if ($target === null) {
             return self::no('Căn hộ không có mục tiêu cho tiện ích / kỳ này');
         }

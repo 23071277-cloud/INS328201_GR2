@@ -201,12 +201,14 @@ http($jar('bql'), 'POST', $base . "/alerts/{$alertId}/close", ['csrf_token' => c
 check($G, 'Đóng cảnh báo → Đã đóng, khuyến nghị vẫn hiển thị', q($pdo, 'SELECT status FROM alerts WHERE id = ?', [$alertId]) === 'da_dong'
     && str_contains(http($jar('bql'), 'GET', $base . "/alerts/{$alertId}")['body'], 'Đề xuất kiểm tra công tơ'));
 
-// ---------------------------------------------------------------- B19 KTo khoá kỳ
+// ---------------------------------------------------------------- B19 Kế toán review checklist, BQL khoá kỳ
 $G = '8 KHOÁ KỲ';
 $pp = http($jar('kto'), 'GET', $base . '/periods/' . P);
-check($G, 'Trang kỳ: "Đủ điều kiện khóa kỳ"', str_contains($pp['body'], 'Đủ điều kiện khóa kỳ'));
-http($jar('kto'), 'POST', $base . '/periods/' . P . '/lock', ['csrf_token' => csrfFrom($pp['body'])]);
-check($G, 'Khóa kỳ 07/2024 → Đã khóa', q($pdo, 'SELECT status FROM billing_periods WHERE id = ?', [P]) === 'da_khoa');
+check($G, 'Kế toán xem checklist đủ điều kiện nhưng không có nút khóa', str_contains($pp['body'], 'Đủ điều kiện khóa kỳ') && !str_contains($pp['body'], 'lockModal'));
+$pp = http($jar('bql'), 'GET', $base . '/periods/' . P);
+check($G, 'BQL thấy nút khóa sau khi checklist đủ điều kiện', str_contains($pp['body'], 'lockModal'));
+http($jar('bql'), 'POST', $base . '/periods/' . P . '/lock', ['csrf_token' => csrfFrom($pp['body'])]);
+check($G, 'BQL khóa kỳ 07/2024 → Đã khóa', q($pdo, 'SELECT status FROM billing_periods WHERE id = ?', [P]) === 'da_khoa');
 
 // ---------------------------------------------------------------- B20-B23 dashboard / báo cáo / phiếu / audit
 $G = '9 KẾT QUẢ';

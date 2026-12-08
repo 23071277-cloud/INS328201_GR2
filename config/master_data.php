@@ -17,7 +17,7 @@ return [
     // [SL] 2.1 - zones.zone_type (nullable)
     'zone_type' => [
         'lien_ke' => 'Liền kề',
-        'shophouse' => 'Shophouse',
+        'shophouse' => 'Nhà phố thương mại',
         'biet_thu' => 'Biệt thự',
         'chung_cu' => 'Chung cư',
     ],
@@ -29,14 +29,14 @@ return [
     ],
 
     'utility_type' => [
-        'dien' => 'Điện (ELECTRICITY)',
-        'nuoc' => 'Nước (WATER)',
+        'dien' => 'Điện',
+        'nuoc' => 'Nước',
     ],
 
     // [TL] 2.2 - quyết định biểu giá áp dụng (BR-06)
     'usage_type' => [
-        'sinh_hoat' => 'Sinh hoạt (RESIDENTIAL)',
-        'kinh_doanh' => 'Kinh doanh (BUSINESS)',
+        'sinh_hoat' => 'Sinh hoạt',
+        'kinh_doanh' => 'Kinh doanh',
     ],
 
     'resident_role' => [

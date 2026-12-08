@@ -1,5 +1,5 @@
 <?php
-/** @var array $period @var array $drafts @var bool $zeroOnly */
+/** @var array $period @var array $drafts @var bool $zeroOnly @var bool $approvalAllowed */
 $breadcrumbs = [[t('menu.groups.readings'), null], [t('menu.periods'), '/periods'], [$period['period_code'], '/periods/' . $period['id']], [t('period_show.approve_readings'), null]];
 require BASE_PATH . '/resources/views/partials/breadcrumb.php';
 ?>
@@ -18,13 +18,15 @@ require BASE_PATH . '/resources/views/partials/breadcrumb.php';
 
 <?php if ($period['status'] === 'da_khoa'): ?>
     <div class="notice-box"><?= t('ui.the_period_is_locked_readings_cannot') ?></div>
+<?php elseif (!$approvalAllowed): ?>
+    <div class="notice-box"><?= e(t('ui.period_status_does_not_allow_reading_approval')) ?></div>
 <?php elseif ($drafts === []): ?>
     <div class="dash-empty-state" style="margin-top:8px">
         <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
         <p><?= e(t('ui.no_draft_readings_awaiting_approval')) ?></p>
     </div>
 <?php else: ?>
-    <form method="post" action="<?= e(base_url('/periods/' . $period['id'] . '/approvals')) ?>" class="js-confirm"
+    <form id="approve-readings-form" method="post" action="<?= e(base_url('/periods/' . $period['id'] . '/approvals')) ?>" class="js-confirm"
           data-confirm-title="<?= t('period_show.approve_readings') ?>"
           data-confirm-message="<?= t('ui.approve_the_selected_readings_readings_edited') ?>"
           data-confirm-button="<?= t('common.actions.approve') ?>">
@@ -35,11 +37,12 @@ require BASE_PATH . '/resources/views/partials/breadcrumb.php';
             <span class="apv-bar__count">
                 <span id="apvSelectedCount">0</span> / <?= count($drafts) ?> readings selected
             </span>
-            <button type="submit" class="btn btn--primary apv-bar__btn" id="apvSubmitBtn" disabled>
+            <button type="submit" form="approve-readings-form" class="btn btn--primary apv-bar__btn" id="apvSubmitBtn" disabled>
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
                 <?= e(t('ui.approve_selected_readings')) ?>
             </button>
         </div>
+    </form>
 
         <!-- Table card -->
         <div class="apv-card">
@@ -59,14 +62,15 @@ require BASE_PATH . '/resources/views/partials/breadcrumb.php';
                             <th><?= e(t('common.fields.source')) ?></th>
                             <th><?= e(t('common.fields.entered_by')) ?></th>
                             <th><?= e(t('common.fields.note')) ?></th>
+                            <th><?= e(t('approvals_v2.th_return')) ?></th>
                         </tr>
                     </thead>
                     <tbody>
                     <?php foreach ($drafts as $r): ?>
                         <tr class="apv-row<?= (float) $r['consumption'] == 0.0 ? ' apv-row--zero' : '' ?>">
                             <td class="apv-td-check">
-                                <input type="checkbox" name="reading_ids[]" value="<?= (int) $r['id'] ?>" data-check-item class="apv-checkbox">
-                                <input type="hidden" name="token_<?= (int) $r['id'] ?>" value="<?= e($r['version_token']) ?>">
+                                <input type="checkbox" name="reading_ids[]" value="<?= (int) $r['id'] ?>" data-check-item class="apv-checkbox" form="approve-readings-form">
+                                <input type="hidden" name="token_<?= (int) $r['id'] ?>" value="<?= e($r['version_token']) ?>" form="approve-readings-form">
                             </td>
                             <td class="apv-td-apt"><?= e($r['building_code'] . ' / ' . $r['apartment_code']) ?></td>
                             <td><a href="<?= e(base_url('/readings/' . $r['id'])) ?>" class="apv-meter-link"><?= e($r['meter_code']) ?></a></td>
@@ -92,14 +96,21 @@ require BASE_PATH . '/resources/views/partials/breadcrumb.php';
                             <td class="apv-td-src"><?= e(config_labels('readings.reading_source')[$r['source']] ?? $r['source']) ?></td>
                             <td class="apv-td-user"><?= e($r['entered_by_name'] ?? '—') ?></td>
                             <td class="apv-td-note"><?= e($r['note'] ?? '') ?></td>
+                            <td>
+                                <form method="post" action="<?= e(base_url('/periods/' . $period['id'] . '/approvals/' . $r['id'] . '/return')) ?>" class="apv-return-form">
+                                    <?= csrf_field() ?>
+                                    <input type="hidden" name="version_token" value="<?= e($r['version_token']) ?>">
+                                    <label class="sr-only" for="return_reason_<?= (int) $r['id'] ?>"><?= e(t('approvals_v2.return_reason')) ?></label>
+                                    <input id="return_reason_<?= (int) $r['id'] ?>" type="text" name="reason" maxlength="500" required placeholder="<?= e(t('approvals_v2.return_ph')) ?>">
+                                    <button type="submit" class="btn btn--ghost btn--sm"><?= e(t('approvals_v2.return')) ?></button>
+                                </form>
+                            </td>
                         </tr>
                     <?php endforeach; ?>
                     </tbody>
                 </table>
             </div>
         </div>
-
-    </form>
 <?php endif; ?>
 
 <script>

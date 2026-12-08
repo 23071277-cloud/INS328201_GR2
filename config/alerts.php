@@ -13,7 +13,7 @@ return [
     'utility_label' => ['dien' => 'Điện', 'nuoc' => 'Nước', 'both' => 'Điện + Nước'],
     'unknown_label' => 'Không xác định',
     'measure_type' => ['tieu_thu' => 'Tiêu thụ', 'chi_phi' => 'Chi phí'],
-    'compare_base' => ['ky_truoc' => 'So với kỳ trước (%)', 'baseline' => 'So với baseline (%)', 'gia_tri_tuyet_doi' => 'Giá trị tuyệt đối'],
+    'compare_base' => ['ky_truoc' => 'So với kỳ trước (%)', 'baseline' => 'So với mức chuẩn (%)', 'gia_tri_tuyet_doi' => 'Giá trị tuyệt đối'],
     // alert_rules.operator - schema chỉ có gt/gte
     'operator' => ['gt' => '>', 'gte' => '≥'],
     'rule_scope_type' => ['toan_toa' => 'Toàn tòa', 'zone' => 'Khu vực', 'usage_type' => 'Loại sử dụng'],
@@ -25,7 +25,7 @@ return [
     // alerts.status - G2 / [ASSUMPTION A-02 - J-04]
     'status' => [
         'moi' => 'Mới',
-        'da_review' => 'Đã review',
+        'da_review' => 'Đã xem xét',
         'can_kiem_tra_lai' => 'Cần kiểm tra lại',
         'da_xac_nhan' => 'Đã xác nhận',
         'da_dong' => 'Đã đóng',
@@ -40,4 +40,7 @@ return [
     ],
     // [ASSUMPTION S15] ngưỡng % hợp lý ([ĐX] FN-07.01 mục 8)
     'max_percent_threshold' => 1000,
+    // Cảnh báo cấp tòa (building_id, không gắn căn hộ) có trong flow chính không: danh sách / dashboard / badge / công việc kỹ thuật
+    // và khối "Bất thường cấp tòa". false = ẩn khỏi flow demo chính (dữ liệu, chức năng và trang chi tiết theo ID vẫn giữ nguyên).
+    'building_scope_in_main_flow' => false,
 ];

@@ -47,7 +47,7 @@ class UtilityReportService
         $zoneId = ctype_digit($f['zone_id']) && in_array((int) $f['zone_id'], $zoneIds, true) ? (int) $f['zone_id'] : null;
         $utilities = array_key_exists($f['utility_type'], config('master_data.utility_type')) ? [$f['utility_type']] : array_keys(config('master_data.utility_type'));
         $period = ctype_digit($f['period_id']) ? $this->periods->find((int) $f['period_id']) : null;
-        $period ??= $this->repo->latestPeriodWithData();
+        $period ??= (new DashboardService())->latestDefaultPeriod();
 
         $out = ['period' => $period, 'filters' => ['period_id' => (string) ($period['id'] ?? ''), 'building_id' => (string) $buildingId, 'zone_id' => (string) ($zoneId ?? ''),
             'apartment' => $f['apartment'], 'utility_type' => count($utilities) === 1 ? $utilities[0] : ''], 'utilities' => $utilities, 'show' => $show, 'rows' => [], 'totals' => null];

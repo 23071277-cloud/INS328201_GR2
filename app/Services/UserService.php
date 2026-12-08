@@ -59,6 +59,7 @@ class UserService extends BaseService
     /** @param array{username:string,full_name:string,role:string} $input */
     public function create(array $input, #[\SensitiveParameter] string $password, #[\SensitiveParameter] string $confirm): int
     {
+        $input['email'] = $this->validatedEmail((string)($input['email'] ?? ''));
         $v = (new Validator($input))
             ->required('username', 'Tên đăng nhập là bắt buộc.')
             ->pattern('username', self::USERNAME_REGEX, 'Tên đăng nhập 3–50 ký tự, gồm chữ, số và . _ - (không dấu cách, bắt đầu bằng chữ/số).')
@@ -68,7 +69,10 @@ class UserService extends BaseService
         $v->throwIfFails();
 
         return $this->transaction($this->users, function () use ($input, $password): int {
-            $row = ['username' => $input['username'], 'full_name' => $input['full_name'], 'role' => $input['role'], 'status' => 'hoat_dong'];
+            $row = ['username' => $input['username'], 'full_name' => $input['full_name'], 'email' => $input['email'], 'role' => $input['role'], 'status' => 'hoat_dong'];
+            if (!\App\Core\Schema::hasColumn('users', 'email')) { // C-01: DB cũ chưa có users.email
+                unset($row['email']);
+            }
             $id = $this->users->insertUnlessDuplicate($row + ['password_hash' => password_hash($password, PASSWORD_DEFAULT), 'created_by' => $this->actorId()]);
             if ($id === null) {
                 throw ValidationException::withMessage('Tên đăng nhập đã tồn tại.', 'username');
@@ -82,6 +86,7 @@ class UserService extends BaseService
     /** Sửa họ tên, vai trò. Username không sửa (định danh đăng nhập + dấu vết audit). */
     public function update(int $id, array $input, string $token): void
     {
+        $input['email'] = $this->validatedEmail((string)($input['email'] ?? ''));
         (new Validator($input))
             ->required('full_name', 'Họ tên là bắt buộc.')->maxLength('full_name', 150, 'Họ tên tối đa 150 ký tự.')
             ->required('role', 'Vai trò là bắt buộc.')->in('role', array_keys(config('master_data.user_role')), 'Vai trò không hợp lệ.')
@@ -90,7 +95,11 @@ class UserService extends BaseService
         $this->transaction($this->users, function () use ($id, $input, $token): void {
             $activeBql = $this->users->lockActiveBqlIds();
             $user = $this->lockTarget($id, $token);
-            $changes = $this->diff($user, ['full_name' => $input['full_name'], 'role' => $input['role']]);
+            $fields = ['full_name' => $input['full_name'], 'email' => $input['email'], 'role' => $input['role']];
+            if (!\App\Core\Schema::hasColumn('users', 'email')) { // C-01
+                unset($fields['email']);
+            }
+            $changes = $this->diff($user, $fields);
             if ($changes === []) {
                 throw ValidationException::withMessage('Không có thay đổi nào.');
             }
@@ -100,7 +109,7 @@ class UserService extends BaseService
                 }
                 $this->assertBqlRemains($activeBql, $id);
             }
-            $this->users->updateById($id, ['full_name' => $input['full_name'], 'role' => $input['role']]);
+            $this->users->updateById($id, $fields);
             $this->audit('UPDATE_USER', 'users', $id, array_intersect_key($user, $changes), $changes);
         });
     }
@@ -163,7 +172,7 @@ class UserService extends BaseService
     /** Token chống ghi đè: đổi khi bất kỳ trường nào (kể cả mật khẩu) thay đổi. */
     public function versionToken(array $user): string
     {
-        return sha1(implode('|', [$user['id'], $user['username'], $user['full_name'], $user['role'], $user['status'],
+        return sha1(implode('|', [$user['id'], $user['username'], $user['full_name'], (string)($user['email'] ?? ''), $user['role'], $user['status'],
             $user['failed_login_count'], (string) $user['locked_until'], $user['updated_at'], sha1($user['password_hash'])]));
     }
 
@@ -189,6 +198,16 @@ class UserService extends BaseService
     }
 
     /** [TL] NFR-01: >= 8 ký tự, có chữ hoa và số. <= 72 byte: giới hạn của bcrypt [ASSUMPTION]. */
+    private function validatedEmail(string $email): ?string
+    {
+        $email = strtolower(trim($email));
+        if ($email === '') return null;
+        if (mb_strlen($email) > 255 || filter_var($email, FILTER_VALIDATE_EMAIL) === false || preg_match('/[\r\n]/', $email)) {
+            throw ValidationException::withMessage('Email công việc không hợp lệ.', 'email');
+        }
+        return $email;
+    }
+
     private function checkPassword(Validator $v, #[\SensitiveParameter] string $password, #[\SensitiveParameter] string $confirm): void
     {
         if ($password === '') {

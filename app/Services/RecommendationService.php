@@ -11,9 +11,11 @@ use App\Repositories\AuditLogRepository;
 use App\Repositories\RecommendationRepository;
 use App\Repositories\RecommendationRuleRepository;
 use App\Repositories\RecommendationRevisionRepository;
+use App\Repositories\RecommendationDecisionRepository;
+use App\Repositories\RecommendationActionRepository;
 
 /**
- * FN-08.02 Sinh & hiển thị khuyến nghị theo quy tắc - FR-10, BR-33, BR-29.
+ * FN-08.02 Sinh & hiá»ƒn thá»‹ khuyáº¿n nghá»‹ theo quy táº¯c - FR-10, BR-33, BR-29.
  * Cảnh báo -> rule khuyến nghị đang Bật -> RecommendationRuleEvaluator -> khớp -> kiểm tra trùng -> ghi recommendations
  * (snapshot nội dung) -> audit GENERATE_RECOMMENDATIONS (bằng chứng). CHỈ đọc dữ liệu nghiệp vụ và ghi khuyến nghị:
  * không đổi trạng thái cảnh báo, không yêu cầu kiểm tra, không sửa chỉ số, không tính phí, không khoá kỳ.
@@ -134,17 +136,26 @@ class RecommendationService extends BaseService
             }
         }
 
+        $decisions=new RecommendationDecisionRepository();
+        $actions=new RecommendationActionRepository();
         $rows = array_map(static fn (array $r): array => $r + [
             'why' => $why[(int) $r['id']] ?? null,
             'rule_changed' => $r['rule_text_now'] !== ($why[(int) $r['id']]['rule']['recommendation_text'] ?? $r['rule_text_now']),
-            'history_label' => 'Lịch sử khuyến nghị gốc',
+            'history_label' => 'Lịch sử khuyến nghị gốc', 'source_type'=>'legacy', 'source_id'=>(int)$r['id'], 'current'=>false,
         ], $this->recommendations->forAlert($alertId));
+        foreach ($rows as &$legacy) {
+            $rule=$this->rules->find((int)$legacy['recommendation_rule_id']); $hash=$legacy['why']['context_hash']??null;
+            $legacy['current']=$context!==null && $context['actionable'] && $rule!==null && $rule['status']==='bat' && is_string($hash) && hash_equals($hash,RecommendationWorkflowContext::hash($context,$rule));
+            if($legacy['current']) $legacy['history_label']='Hiện hành';
+            $legacy['decision']=$decisions->findForSource('legacy',(int)$legacy['id']); $legacy['actions']=$legacy['decision']?$actions->byDecision((int)$legacy['decision']['id']):[];
+        } unset($legacy);
         foreach ($this->revisions->forAlert($alertId) as $r) {
             $snapshot=json_decode($r['snapshot_json'],true);
             $currentRule=$this->rules->find((int)$r['recommendation_rule_id']);
             $current=$context!==null && $context['actionable'] && $currentRule!==null && $currentRule['status']==='bat'
                 && hash_equals($r['context_hash'],RecommendationWorkflowContext::hash($context,$currentRule));
-            $rows[]=$r+['why'=>['rule'=>$snapshot['rule'],'reason'=>$snapshot['match']['reason'],'evidence'=>$snapshot['match']['evidence'],'workflow'=>$snapshot['context'],'generated_by'=>null],
+            $decision=$decisions->findForSource('revision',(int)$r['id']);
+            $rows[]=$r+['source_type'=>'revision','source_id'=>(int)$r['id'],'current'=>$current,'decision'=>$decision,'actions'=>$decision?$actions->byDecision((int)$decision['id']):[],'why'=>['rule'=>$snapshot['rule'],'reason'=>$snapshot['match']['reason'],'evidence'=>$snapshot['match']['evidence'],'workflow'=>$snapshot['context'],'generated_by'=>null],
                 'rule_changed'=>$currentRule===null || $currentRule['recommendation_text']!==$snapshot['rule']['recommendation_text'],
                 'history_label'=>$current?'Hiện hành':'Lịch sử — không còn áp dụng cho ngữ cảnh hiện tại'];
         }
@@ -182,7 +193,7 @@ class RecommendationService extends BaseService
         $text = strtr($template, [
             '{utility}' => $alert['utility_type'] === null ? 'điện + nước' : (config('alerts.utility_word')[$alert['utility_type']] ?? $alert['utility_type']),
             '{period}' => (string) $alert['period_code'],
-            '{apartment}' => (string) $alert['apartment_code'],
+            '{apartment}' => (string) ($alert['apartment_code'] ?? (($alert['building_code'] ?? null) !== null ? 'tòa ' . $alert['building_code'] : 'phạm vi tòa')),
             '{meter}' => (string) ($alert['meter_code'] ?? ''),
             '{n_periods}' => (string) ($params['n_periods'] ?? ''),
         ]);

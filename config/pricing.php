@@ -33,10 +33,6 @@ return [
         'dich_vu_co_o' => ['label' => 'Phí dịch vụ — căn có ở', 'unit' => 'đ/m²', 'rule' => 'Diện tích × đơn giá'],
         'dich_vu_khong_o' => ['label' => 'Phí dịch vụ — không phát sinh điện nước', 'unit' => 'đ/m²', 'rule' => 'Diện tích × đơn giá'],
         'bao_hiem_chay_no' => ['label' => 'Bảo hiểm cháy nổ (BHCN)', 'unit' => 'đ/m²', 'rule' => 'Diện tích × đơn giá theo đợt'],
-        'gui_xe_dap_dien' => ['label' => 'Gửi xe đạp / xe điện', 'unit' => 'đ/xe', 'rule' => 'Số lượng × đơn giá'],
-        'gui_xe_may' => ['label' => 'Gửi xe máy', 'unit' => 'đ/xe', 'rule' => 'Số lượng × đơn giá'],
-        'gui_o_to' => ['label' => 'Gửi ô tô', 'unit' => 'đ/xe', 'rule' => 'Số lượng × đơn giá'],
-        'mo_lai_dich_vu' => ['label' => 'Phí mở lại dịch vụ', 'unit' => 'đ/lần', 'rule' => 'theo lần — chưa có sự kiện kích hoạt'],
     ],
 
     // tariff_proposals.status - [TL] 2.3 Chờ duyệt / Đã duyệt, [ĐX] Từ chối (G7)

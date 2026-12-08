@@ -150,9 +150,18 @@ class AlertEvaluationService extends BaseService
     private function consumptionCandidates(array $rule, array $period): array
     {
         $out = [];
+        $buildingBaselines = $rule['compare_base'] === 'baseline'
+            ? $this->baselines->effectiveMap('building', $rule['utility_type'], (string) $period['end_date'])
+            : [];
         foreach ($this->alerts->metersForRule($rule['utility_type'], $rule['scope_type'], $rule['scope_value'], (int) $period['id']) as $meter) {
             $dto = $this->comparison->compare('meter', (int) $meter['meter_id'], $rule['utility_type'], (int) $period['id']); // FN-06
-            $out[] = $this->evaluateConsumption($rule, $dto) + [
+            $evaluation = $this->evaluateConsumption($rule, $dto);
+            if ($rule['compare_base'] === 'baseline' && $dto['baseline_value'] === null
+                && isset($buildingBaselines[(int) $meter['building_id']])) {
+                $evaluation['reason'] = 'Không có baseline hiệu lực cấp công tơ; baseline cấp tòa nhà '
+                    . $meter['building_code'] . ' không áp dụng cho từng công tơ';
+            }
+            $out[] = $evaluation + [
                 'apartment_id' => (int) $meter['apartment_id'], 'apartment_code' => $meter['apartment_code'],
                 'meter_id' => (int) $meter['meter_id'], 'meter_code' => $meter['meter_code'], 'dto' => $dto,
             ];

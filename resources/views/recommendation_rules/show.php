@@ -3,6 +3,10 @@
 $breadcrumbs = [[t('crumbs.alerts_recommendations'), null], [t('menu.recommendation_rules'), '/recommendation-rules'], ['#' . $r['id'], null]];
 require BASE_PATH . '/resources/views/partials/breadcrumb.php';
 ?>
+<?php
+$detailBackHref = base_url('/recommendation-rules');
+require BASE_PATH . '/resources/views/partials/detail_back.php';
+?>
 <div class="page-head">
     <div>
         <h1 class="page-title"><?= t('ui.recommendation_rule') ?><?= (int) $r['id'] ?> — <?= e($r['name']) ?></h1>

@@ -1,0 +1,783 @@
+
+/* Hybrid v2 — Billing Notice Workspace. Presentation-only rules. */
+
+body.hybrid-v2:has(.hv-notice) .app-content {
+    max-width: none;
+    padding: 22px 26px 54px;
+    background: #f4f7fb;
+}
+
+.hybrid-v2 .hv-notice {
+    --hn-ink: #122f52;
+    --hn-muted: #7085a0;
+    --hn-border: #dfeaf5;
+    --hn-blue: #1564b2;
+    max-width: 1590px;
+    margin: 0 auto;
+    color: var(--hn-ink);
+    font-size: 13px;
+}
+
+.hybrid-v2 .hv-notice * {
+    box-sizing: border-box;
+}
+
+.hybrid-v2 .hv-notice .ui-icon {
+    width: 20px;
+    height: 20px;
+}
+
+/* Header */
+
+.hybrid-v2 .hv-notice__hero {
+    position: relative;
+    overflow: hidden;
+    min-height: 99px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    margin-bottom: 16px;
+    padding: 18px 22px;
+    background: linear-gradient(111deg, #fff 12%, #f7fbff 65%, #e6f1ff 100%);
+    border: 1px solid var(--hn-border);
+    border-radius: 14px;
+}
+
+.hybrid-v2 .hv-notice__hero::after {
+    content: "";
+    position: absolute;
+    right: 12%;
+    bottom: 0;
+    width: 245px;
+    height: 64px;
+    opacity: .45;
+    pointer-events: none;
+    background: linear-gradient(0deg, #a9d0fa, #e9f5ff);
+    clip-path: polygon(
+        0 100%, 0 58%, 13% 58%, 13% 28%,
+        23% 28%, 23% 100%, 29% 100%,
+        29% 46%, 45% 46%, 45% 100%,
+        50% 100%, 50% 11%, 66% 11%,
+        66% 100%, 71% 100%, 71% 39%,
+        84% 39%, 84% 100%, 90% 100%,
+        90% 24%, 100% 24%, 100% 100%
+    );
+}
+
+.hybrid-v2 .hv-notice__hero-title,
+.hybrid-v2 .hv-notice__print {
+    position: relative;
+    z-index: 1;
+}
+
+.hybrid-v2 .hv-notice__hero-title {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    min-width: 0;
+    flex-wrap: wrap;
+}
+
+.hybrid-v2 .hv-notice__hero-icon {
+    display: grid;
+    place-items: center;
+    flex: 0 0 56px;
+    width: 56px;
+    height: 56px;
+    background: #e5f0ff;
+    border-radius: 12px;
+    color: #1769c1;
+}
+
+.hybrid-v2 .hv-notice__hero-icon .ui-icon {
+    width: 27px;
+    height: 27px;
+}
+
+.hybrid-v2 .hv-notice__hero h1 {
+    margin: 0;
+    color: #102a4e;
+    font-size: clamp(21px, 2.1vw, 29px);
+    line-height: 1.2;
+    font-weight: 800;
+    letter-spacing: -.025em;
+}
+
+.hybrid-v2 .hv-notice__hero p {
+    margin: 5px 0 0;
+    color: #6b819d;
+    font-size: 12px;
+}
+
+.hybrid-v2 .hv-notice__period-chip {
+    display: inline-flex;
+    white-space: nowrap;
+    padding: 6px 11px;
+    border-radius: 999px;
+    color: #1760a4;
+    background: #e4f0ff;
+    font-size: 11px;
+    font-weight: 800;
+}
+
+/* Buttons */
+
+.hybrid-v2 .hv-notice .btn {
+    min-height: 40px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 9px 14px;
+    border-radius: 9px;
+    font-size: 12px;
+    font-weight: 750;
+    white-space: nowrap;
+    box-shadow: none;
+}
+
+.hybrid-v2 .hv-notice .btn--primary {
+    color: #fff;
+    background: #155da9;
+    border: 1px solid #155da9;
+}
+
+.hybrid-v2 .hv-notice .btn--zalo {
+    color: #fff;
+    background: #1266dc;
+    border: 1px solid #1266dc;
+}
+
+.hybrid-v2 .hv-notice .btn--ghost {
+    color: #16558f;
+    background: #fff;
+    border: 1px solid #d7e5f3;
+}
+
+.hybrid-v2 .hv-notice .btn:focus-visible,
+.hybrid-v2 .hv-notice select:focus-visible,
+.hybrid-v2 .hv-notice summary:focus-visible {
+    outline: 2px solid #1a70be;
+    outline-offset: 2px;
+}
+
+/* Apartment summary */
+
+.hybrid-v2 .hv-notice__summary {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    margin: 0 0 16px;
+    padding: 12px;
+    background: #fff;
+    border: 1px solid var(--hn-border);
+    border-radius: 13px;
+}
+
+.hybrid-v2 .hv-notice__summary > div {
+    display: grid;
+    grid-template-columns: 37px minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    column-gap: 10px;
+    align-items: center;
+    min-width: 0;
+    padding: 12px;
+    background: #f7faff;
+    border: 1px solid #e7eef7;
+    border-radius: 10px;
+}
+
+.hybrid-v2 .hv-notice__summary > div > span {
+    grid-row: 1 / 3;
+    width: 37px;
+    height: 37px;
+    display: grid;
+    place-items: center;
+    background: #e7f1ff;
+    border-radius: 9px;
+    color: #206cba;
+}
+
+.hybrid-v2 .hv-notice__summary > div:nth-child(2) > span,
+.hybrid-v2 .hv-notice__summary > div:nth-child(4) > span {
+    color: #0e9772;
+    background: #e4f7ef;
+}
+
+.hybrid-v2 .hv-notice__summary dt {
+    color: #6b829f;
+    font-size: 11px;
+    font-weight: 650;
+}
+
+.hybrid-v2 .hv-notice__summary dd {
+    min-width: 0;
+    margin: 4px 0 0;
+    color: #183a60;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+
+.hybrid-v2 .hv-notice__summary dd strong {
+    display: block;
+    font-size: 13px;
+    font-weight: 800;
+}
+
+.hybrid-v2 .hv-notice__summary dd small {
+    display: block;
+    margin-top: 2px;
+    color: #7990a9;
+    font-size: 10px;
+}
+
+/* Email & Zalo cards */
+
+.hybrid-v2 .hv-notice__channels {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    margin-bottom: 16px;
+    align-items: start;
+}
+
+.hybrid-v2 .hv-notice__channel {
+    min-width: 0;
+    padding: 16px 17px;
+    background: #fff;
+    border: 1px solid var(--hn-border);
+    border-radius: 13px;
+    box-shadow: 0 4px 16px rgba(20,52,84,.035);
+}
+
+.hybrid-v2 .hv-notice__channel > header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    margin-bottom: 15px;
+}
+
+.hybrid-v2 .hv-notice__channel > header > div {
+    flex: 1;
+    min-width: 0;
+}
+
+.hybrid-v2 .hv-notice__channel h2 {
+    margin: 0;
+    font-size: 14px;
+    color: #173759;
+    font-weight: 800;
+}
+
+.hybrid-v2 .hv-notice__channel header p {
+    margin: 3px 0 0;
+    font-size: 11px;
+    color: #7890ab;
+    line-height: 1.45;
+}
+
+.hybrid-v2 .hv-notice__channel header .btn {
+    min-height: 36px;
+    padding: 7px 10px;
+    flex-shrink: 0;
+}
+
+.hybrid-v2 .hv-notice__channel-icon {
+    width: 38px;
+    height: 38px;
+    flex: 0 0 38px;
+    display: grid;
+    place-items: center;
+    border-radius: 10px;
+    background: #e8f2fe;
+    color: #1d72c1;
+}
+
+.hybrid-v2 .hv-notice__channel-icon--zalo {
+    color: #1266dd;
+    background: #ebf1ff;
+}
+
+.hybrid-v2 .hv-notice__send-form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 9px;
+}
+
+.hybrid-v2 .hv-notice__send-form .form-group {
+    min-width: 0;
+    margin: 0;
+}
+
+.hybrid-v2 .hv-notice__send-form label {
+    display: block;
+    margin: 0 0 6px;
+    font-size: 11px;
+    font-weight: 750;
+    color: #45617e;
+}
+
+.hybrid-v2 .hv-notice__send-form select {
+    width: 100%;
+    height: 41px;
+    min-width: 0;
+    border: 1px solid #d6e4f2;
+    border-radius: 8px;
+    background: #fff;
+    color: #254e78;
+    padding: 8px 11px;
+    font-size: 12px;
+    text-overflow: ellipsis;
+}
+
+.hybrid-v2 .hv-notice__channel .form-hint {
+    margin: 10px 0 0;
+    font-size: 10.5px;
+    line-height: 1.6;
+    color: #798eaa;
+}
+
+.hybrid-v2 .hv-notice__history {
+    margin-top: 12px;
+    border-top: 1px solid #e6edf5;
+    padding-top: 10px;
+}
+
+.hybrid-v2 .hv-notice__history summary {
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 700;
+    color: #2168a8;
+}
+
+.hybrid-v2 .hv-notice__history .table-wrap {
+    overflow-x: auto;
+    margin-top: 9px;
+}
+
+.hybrid-v2 .hv-notice__history .data-table {
+    min-width: 630px;
+}
+
+.hybrid-v2 .hv-notice__skipped {
+    margin-bottom: 16px;
+}
+
+/* Full-width receipt */
+
+.hybrid-v2 .hv-notice .bill.hv-notice__bill {
+    max-width: none;
+    width: 100%;
+    min-width: 0;
+    margin: 0 0 18px;
+    padding: 20px;
+    background: #fff;
+    border: 1px solid var(--hn-border);
+    border-radius: 13px;
+    box-shadow: 0 4px 16px rgba(20,52,84,.035);
+}
+
+.hybrid-v2 .hv-notice__bill-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 15px;
+    margin-bottom: 15px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid #e4edf7;
+}
+
+.hybrid-v2 .hv-notice__bill-heading {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    min-width: 0;
+}
+
+.hybrid-v2 .hv-notice__bill-heading-icon {
+    display: grid;
+    place-items: center;
+    flex: 0 0 39px;
+    width: 39px;
+    height: 39px;
+    border-radius: 10px;
+    background: #f0ecff;
+    color: #6b57c0;
+}
+
+.hybrid-v2 .hv-notice .bill__title {
+    margin: 0;
+    text-align: left;
+    font-size: 16px;
+    font-weight: 800;
+    color: #16365a;
+    letter-spacing: 0;
+    line-height: 1.35;
+}
+
+.hybrid-v2 .hv-notice .bill__sub {
+    margin: 3px 0 0;
+    text-align: left;
+    font-size: 11.5px;
+    color: #718aa5;
+}
+
+.hybrid-v2 .hv-notice__grand-total {
+    min-width: 180px;
+    padding: 10px 15px;
+    border-radius: 10px;
+    background: #fff5e7;
+    text-align: right;
+}
+
+.hybrid-v2 .hv-notice__grand-total span {
+    display: block;
+    font-size: 11px;
+    color: #a37330;
+}
+
+.hybrid-v2 .hv-notice__grand-total strong {
+    display: block;
+    margin-top: 3px;
+    font-size: 20px;
+    line-height: 1.25;
+    color: #123760;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+
+.hybrid-v2 .hv-notice--single .hv-notice__bill-meta {
+    display: none;
+}
+
+.hybrid-v2 .hv-notice__bill-meta {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    margin: 0 0 17px;
+}
+
+.hybrid-v2 .hv-notice__bill-meta > div {
+    min-width: 0;
+    padding: 10px 12px;
+    border: 1px solid #e3edf6;
+    border-radius: 9px;
+    background: #f8fbff;
+}
+
+.hybrid-v2 .hv-notice__bill-meta dt {
+    color: #7287a2;
+    font-size: 11px;
+}
+
+.hybrid-v2 .hv-notice__bill-meta dd {
+    margin: 4px 0 0;
+    color: #1c3e64;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+
+/* Utility sections */
+
+.hybrid-v2 .hv-notice__utility-head {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 10px 12px;
+    margin-top: 15px;
+    background: #f2f7fd;
+    border: 1px solid #e4edf7;
+    border-radius: 9px 9px 0 0;
+}
+
+.hybrid-v2 .hv-notice__utility-head > span {
+    display: grid;
+    place-items: center;
+    color: #e89030;
+}
+
+.hybrid-v2 .hv-notice__utility-head:has(.ui-icon use[href$="#droplet"]) > span {
+    color: #127dc6;
+}
+
+.hybrid-v2 .hv-notice__utility-head--fees > span {
+    color: #296db8;
+}
+
+.hybrid-v2 .hv-notice__utility-head .section-title {
+    margin: 0;
+    font-size: 14px;
+    color: #16395d;
+    font-weight: 800;
+}
+
+.hybrid-v2 .hv-notice__table-scroll {
+    max-width: 100%;
+    overflow-x: auto;
+}
+
+.hybrid-v2 .hv-notice .bill__table {
+    width: 100%;
+    min-width: 570px;
+    border-collapse: collapse;
+    margin: 0 0 8px;
+}
+
+.hybrid-v2 .hv-notice .bill__table th,
+.hybrid-v2 .hv-notice .bill__table td {
+    padding: 10px 12px;
+    border-bottom: 1px solid #e6edf5;
+    color: #294766;
+    font-size: 12px;
+    vertical-align: middle;
+}
+
+.hybrid-v2 .hv-notice .bill__table thead th {
+    font-size: 11px;
+    font-weight: 750;
+    background: #f4f8fd;
+    color: #526e90;
+}
+
+.hybrid-v2 .hv-notice .bill__table thead tr:first-child th[colspan] {
+    text-align: left;
+    white-space: normal;
+    color: #52739b;
+    font-weight: 650;
+}
+
+.hybrid-v2 .hv-notice .bill__table .num {
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.hybrid-v2 .hv-notice .bill__table tfoot th {
+    background: #f5f9fd;
+    font-size: 12px;
+    font-weight: 760;
+}
+
+.hybrid-v2 .hv-notice .bill__sum {
+    text-align: right;
+    font-size: 12px;
+    color: #416383;
+    margin: 5px 0 18px;
+}
+
+.hybrid-v2 .hv-notice .bill__sum strong {
+    color: #173a5e;
+    font-weight: 850;
+    font-size: 14px;
+}
+
+.hybrid-v2 .hv-notice .bill__total {
+    margin-top: 18px;
+    min-width: 0;
+}
+
+.hybrid-v2 .hv-notice .bill__total tr:last-child > * {
+    background: #eaf3ff;
+    color: #124d8d;
+    font-size: 17px;
+    font-weight: 850;
+}
+
+.hybrid-v2 .hv-notice__bank {
+    margin: 14px 0 9px;
+    color: #6e839b;
+}
+
+.hybrid-v2 .hv-notice .bill__payment {
+    padding: 12px;
+    margin: 12px 0 0;
+    background: #f4f8fd;
+    border: 1px solid #e1eaf5;
+    border-radius: 9px;
+    line-height: 1.7;
+    overflow-wrap: anywhere;
+}
+
+/* Responsive */
+
+@media (max-width: 1300px) {
+    .hybrid-v2 .hv-notice__summary {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .hybrid-v2 .hv-notice__channels {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 760px) {
+    body.hybrid-v2:has(.hv-notice) .app-content {
+        padding: 14px 12px 36px;
+    }
+
+    .hybrid-v2 .hv-notice__hero {
+        flex-wrap: wrap;
+        padding: 15px;
+    }
+
+    .hybrid-v2 .hv-notice__hero-title {
+        align-items: flex-start;
+    }
+
+    .hybrid-v2 .hv-notice__hero .btn {
+        margin-left: 0;
+    }
+
+    .hybrid-v2 .hv-notice__summary,
+    .hybrid-v2 .hv-notice__bill-meta {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .hybrid-v2 .hv-notice__send-form {
+        grid-template-columns: 1fr;
+    }
+
+    .hybrid-v2 .hv-notice__bill-head {
+        align-items: flex-start;
+        flex-wrap: wrap;
+    }
+
+    .hybrid-v2 .hv-notice__grand-total {
+        text-align: left;
+    }
+
+    .hybrid-v2 .hv-notice .bill.hv-notice__bill {
+        padding: 13px;
+    }
+}
+
+@media (max-width: 470px) {
+    .hybrid-v2 .hv-notice__summary,
+    .hybrid-v2 .hv-notice__bill-meta {
+        grid-template-columns: 1fr;
+    }
+
+    .hybrid-v2 .hv-notice__channel header {
+        flex-wrap: wrap;
+    }
+
+    .hybrid-v2 .hv-notice__channel header .btn {
+        margin-left: 48px;
+    }
+
+    .hybrid-v2 .hv-notice__hero h1 {
+        font-size: 22px;
+    }
+}
+
+/* Print / Save PDF */
+
+@media print {
+    @page {
+        size: A4;
+        margin: 12mm;
+    }
+
+    body.hybrid-v2:has(.hv-notice) .app-content {
+        padding: 0 !important;
+        background: #fff !important;
+    }
+
+    .hybrid-v2 .hv-notice {
+        max-width: none;
+        font-size: 10px;
+        color: #111;
+    }
+
+    .hybrid-v2 .hv-notice .no-print,
+    .hybrid-v2 .hv-notice__channels,
+    .hybrid-v2 .hv-notice__summary {
+        display: none !important;
+    }
+
+    .hybrid-v2 .hv-notice .bill.hv-notice__bill {
+        max-width: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        border: 0 !important;
+        box-shadow: none !important;
+        border-radius: 0 !important;
+        break-after: page;
+        page-break-after: always;
+    }
+
+    .hybrid-v2 .hv-notice .bill.hv-notice__bill:last-of-type {
+        break-after: auto;
+        page-break-after: auto;
+    }
+
+    .hybrid-v2 .hv-notice .hv-notice__bill-head {
+        justify-content: center;
+        border: 0;
+        margin: 0 0 9px;
+        padding: 0;
+    }
+
+    .hybrid-v2 .hv-notice .bill__title {
+        text-align: center;
+        color: #111;
+        font-size: 15px;
+    }
+
+    .hybrid-v2 .hv-notice .bill__sub {
+        text-align: center;
+        color: #444;
+    }
+
+    .hybrid-v2 .hv-notice--single .hv-notice__bill-meta,
+    .hybrid-v2 .hv-notice__bill-meta {
+        display: grid !important;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        margin-bottom: 12px;
+    }
+
+    .hybrid-v2 .hv-notice__bill-meta > div {
+        background: #fff;
+        border: 1px solid #ccc;
+    }
+
+    .hybrid-v2 .hv-notice__utility-head {
+        background: #fff !important;
+        border: 0;
+        border-bottom: 1px solid #888;
+        padding: 6px 0;
+        margin-top: 11px;
+        break-after: avoid;
+    }
+
+    .hybrid-v2 .hv-notice__table-scroll {
+        overflow: visible !important;
+    }
+
+    .hybrid-v2 .hv-notice .bill__table {
+        min-width: 0 !important;
+        width: 100%;
+        font-size: 10px;
+    }
+
+    .hybrid-v2 .hv-notice .bill__table th,
+    .hybrid-v2 .hv-notice .bill__table td {
+        padding: 4px 6px !important;
+        border: 1px solid #cbd4df !important;
+        font-size: 10px !important;
+    }
+
+    .hybrid-v2 .hv-notice .bill__total tr:last-child > * {
+        background: #eee !important;
+        color: #111 !important;
+        font-size: 13px !important;
+    }
+
+    .hybrid-v2 .hv-notice .bill__payment {
+        border: 1px solid #bbb;
+        background: #fff;
+    }
+}

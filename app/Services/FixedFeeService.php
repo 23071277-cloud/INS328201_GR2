@@ -42,6 +42,9 @@ class FixedFeeService extends BaseService
         }
 
         foreach ($this->fees->listWithLifecycle($this->today(), $feeType) as $row) {
+            if (!isset($groups[$row['fee_type']])) {
+                continue;
+            }
             $row['edit_block_reason'] = $this->editBlockReason($row);
             $groups[$row['fee_type']]['history'][] = $row;
             if ($row['lifecycle'] === 'dang_ap_dung') {

@@ -8,7 +8,7 @@ declare(strict_types=1);
  *   php tests/core_e2e_test.php
  * BQL tạo kỳ → KT nhập 8 chỉ số → BQL duyệt → KTo tính phí + xác nhận → BQL baseline / mục tiêu (FN-06) → BQL rule + đánh giá
  * (FN-07) → review → yêu cầu kiểm tra → KT kết quả → BQL xác nhận → sinh khuyến nghị (FN-08) → đóng cảnh báo →
- * dashboard / báo cáo / phiếu / CSV (FN-09) → KTo khoá kỳ → mọi thao tác thay đổi bị chặn. Mỗi bước đúng vai, đúng quyền.
+ * dashboard / báo cáo / phiếu / CSV (FN-09) → BQL khoá kỳ sau checklist → mọi thao tác thay đổi bị chặn. Mỗi bước đúng vai, đúng quyền.
  * XOÁ toàn bộ dữ liệu E2E ở cuối (audit giữ lại - BR-04).
  * Cách ly dữ liệu thật: mọi số liệu kiểm trên tòa / căn / công tơ FIXTURE riêng (tests/support/real_db_fixture.php, mô phỏng seed);
  * công tơ thật khác chỉ nhận chỉ số CL = 0 TRONG KỲ TEST (để khoá kỳ được) và bị xoá cùng kỳ. Không đếm / không xoá dữ liệu người dùng.
@@ -210,16 +210,18 @@ try {
     check('7 FN-08', 'BQL đóng cảnh báo; khuyến nghị lịch sử vẫn hiển thị', q($pdo, 'SELECT status FROM alerts WHERE id = ?', [$alertId]) === 'da_dong'
         && str_contains(http($jar('bql'), 'GET', $base . "/alerts/{$alertId}")['body'], 'Đề xuất kiểm tra công tơ'));
 
-    // ================================================================ 8. KTo khoá kỳ (FN-05.07)
+    // ================================================================ 8. BQL khoá kỳ sau khi Kế toán hoàn tất checklist (FN-05.07)
     $pp = http($jar('kto'), 'GET', $base . "/periods/{$periodId}");
     if ($realBlocked !== []) {
         check('8 LOCK', 'PHỤ THUỘC DỮ LIỆU THẬT (không phải lỗi code): không khoá được kỳ test vì ' . count($realBlocked) . ' công tơ thật bị chặn CSĐ — bỏ qua bước khoá / sau khoá (đã kiểm trên DB tạm)',
             false, json_encode($realBlocked, JSON_UNESCAPED_UNICODE));
         throw new RuntimeException('skip-lock');
     }
-    check('8 LOCK', 'Trang kỳ (Kế toán): đủ điều kiện khóa', str_contains($pp['body'], 'Đủ điều kiện khóa kỳ'));
-    http($jar('kto'), 'POST', $base . "/periods/{$periodId}/lock", ['csrf_token' => csrfFrom($pp['body'])]);
-    check('8 LOCK', 'Khóa kỳ → Đã khóa', q($pdo, 'SELECT status FROM billing_periods WHERE id = ?', [$periodId]) === 'da_khoa');
+    check('8 LOCK', 'Kế toán xem checklist đủ điều kiện nhưng không có nút khóa', str_contains($pp['body'], 'Đủ điều kiện khóa kỳ') && !str_contains($pp['body'], 'lockModal'));
+    $pp = http($jar('bql'), 'GET', $base . "/periods/{$periodId}");
+    check('8 LOCK', 'BQL thấy nút khóa sau khi checklist đủ điều kiện', str_contains($pp['body'], 'lockModal'));
+    http($jar('bql'), 'POST', $base . "/periods/{$periodId}/lock", ['csrf_token' => csrfFrom($pp['body'])]);
+    check('8 LOCK', 'BQL khóa kỳ → Đã khóa', q($pdo, 'SELECT status FROM billing_periods WHERE id = ?', [$periodId]) === 'da_khoa');
 
     // ================================================================ 9. FN-09: dashboard / báo cáo / phiếu / CSV phản ánh đúng
     $db = http($jar('bql'), 'GET', $base . "/dashboard?period_id={$periodId}&building_id={$fx['building']}")['body'];

@@ -1,8 +1,8 @@
 -- ============================================================================
 -- Energy & Utility DSS - Topic 09 (Nhóm 2)
--- File: database/energy_dss_v2.sql   
+-- File: database/energy_dss_v2.sql   [FILE CSDL DUY NHẤT CỦA BẢN NỘP CUỐI]
 --
--- Schema 3NF hiện hành (27 bảng) + DỮ LIỆU DEMO TỔNG HỢP:
+-- Schema hiện hành (40 bảng: 31 bảng của bản trước + 9 bảng từ migration; cấu trúc khớp DB thật energy_dss) + DỮ LIỆU DEMO TỔNG HỢP (không phải dữ liệu thật):
 --   3 tài khoản demo (bql01 / kythuat01 / ketoan01, mật khẩu Password@123 - CHỈ DÙNG DEMO),
 --   1 tòa nhà, 3 khu, 4 căn hộ, 4 cư dân (tên giả), 8 công tơ, 2 xe,
 --   biểu giá điện / nước (4 phiên bản, 10 bậc) + 7 loại phí cố định,
@@ -16,6 +16,11 @@
 --   mysql -u root energy_dss_v2 < database/energy_dss_v2.sql
 -- File KHÔNG có CREATE DATABASE / USE / DROP: chỉ nạp vào DB đang chọn; báo lỗi nếu bảng đã tồn tại (không ghi đè).
 -- Thiết kế schema: docs/DB_3NF_V2_DESIGN.md | Tóm tắt: docs/DATABASE.md
+-- [Phase 1, 07/12/2026] File này đã gộp mọi migration mà mã nguồn cần (xem khối "CÁC MIGRATION ĐÃ GỘP" ở cuối).
+--   Khác biệt có chủ ý so với DB thật energy_dss: không tạo các cột chỉ có trên DB thật và không được mã nguồn dùng
+--   (alert_rules.min_absolute_diff; meter_readings.needs_correction / returned_at / returned_by / correction_reason)
+--   và 2 bảng không dùng (consumption_forecasts, figma_backup_meter_readings). Không có chk_pricing_origin,
+--   chk_alert_scope_target (xem H-04). Các CHECK còn lại vẫn giữ cho cài mới.
 -- ============================================================================
 
 SET NAMES utf8mb4;
@@ -29,6 +34,7 @@ CREATE TABLE users (
   username         VARCHAR(50)  NOT NULL COMMENT '[ASSUMPTION] định danh đăng nhập - tài liệu chưa nói username hay email (J-03 liên quan)',
   password_hash    VARCHAR(255) NOT NULL COMMENT 'password_hash() bcrypt - [TL] NFR-01 >=8 ký tự, chữ hoa + số (kiểm tra ở Validator, không ở DB)',
   full_name        VARCHAR(150) NOT NULL,
+  email            VARCHAR(255) NULL COMMENT 'Email công việc dùng cho thông báo giao nhiệm vụ',
   role             ENUM('bql','ky_thuat','ke_toan') NOT NULL COMMENT '[TL] FR-01: 3 vai trò (J-01 đã chốt, patch 003)',
   status           ENUM('hoat_dong','ngung','khoa_tam') NOT NULL DEFAULT 'hoat_dong' COMMENT '[TL] 2.3 Deactivate + FR-01 khoá tạm sau 5 lần sai (BR-02)',
   failed_login_count TINYINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '[TL] BR-02',
@@ -42,6 +48,21 @@ CREATE TABLE users (
   INDEX idx_users_status (status)
 ) ENGINE=InnoDB;
 
+-- Persistent in-app notification history (starts empty; no audit/toast backfill).
+CREATE TABLE user_notifications (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  user_id INT UNSIGNED NOT NULL,
+  event_key CHAR(32) NOT NULL,
+  type ENUM('success','warning','error','info') NOT NULL,
+  message VARCHAR(1000) NOT NULL,
+  target_path VARCHAR(500) NULL,
+  read_at DATETIME NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_user_notifications_event (event_key),
+  INDEX idx_user_notifications_inbox (user_id, read_at, created_at),
+  INDEX idx_user_notifications_type (user_id, type, created_at),
+  CONSTRAINT fk_user_notifications_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
 -- FN-01.07 Cấu hình tham số hệ thống | [TL] T2 2.1 "technical configurations"
 CREATE TABLE system_configs (
   id            INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -144,12 +165,14 @@ CREATE TABLE meters (
   display_label   VARCHAR(50) NULL COMMENT '[TL] 2.1 VD hậu tố KD/ở/T1/T2',
   initial_reading DECIMAL(12,2) NULL DEFAULT 0 COMMENT '[DX] CSĐ cho kỳ đầu tiên',
   status          ENUM('hoat_dong','ngung') NOT NULL DEFAULT 'hoat_dong',
+  effective_from  DATE NULL COMMENT 'NULL is legacy grandfathered data; new meter eligibility starts on this date',
   created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   UNIQUE KEY uq_meters_code (meter_code),
   CONSTRAINT fk_meter_apartment FOREIGN KEY (apartment_id) REFERENCES apartments(id) ON DELETE RESTRICT,
   INDEX idx_meters_apartment (apartment_id),
-  INDEX idx_meters_status (status)
+  INDEX idx_meters_status (status),
+  INDEX idx_meters_effective_from (effective_from)
 ) ENGINE=InnoDB;
 
 -- FN-02.06 | [SL] 2.1 nhóm phí giữ xe, BR-10, BR-17
@@ -216,9 +239,10 @@ CREATE TABLE pricing_plans (
   CONSTRAINT chk_pricing_lifecycle CHECK (
        (approval_status = 'da_duyet' AND status IS NOT NULL)
     OR (approval_status IN ('cho_duyet','tu_choi') AND status IS NULL)),
-  CONSTRAINT chk_pricing_origin CHECK (
-       (origin = 'direct' AND approval_status = 'da_duyet' AND base_plan_id IS NULL AND proposal_reason IS NULL AND rejection_reason IS NULL)
-    OR (origin = 'proposal')),
+  -- [Phase 1 / H-04] chk_pricing_origin đã bỏ khỏi file cài mới: MySQL 8 và MariaDB >= 10.5 từ chối CHECK trên cột
+  -- base_plan_id (cột có khóa ngoại ON DELETE SET NULL). DB thật energy_dss cũng không có ràng buộc này.
+  -- Quy tắc vẫn được giữ ở tầng ứng dụng: TariffRepository / FixedFeeRepository luôn ghi origin='direct' với
+  -- approval_status='da_duyet' và không có base_plan_id; chỉ TariffProposalRepository ghi origin='proposal'.
   CONSTRAINT chk_pricing_rejection CHECK (approval_status <> 'tu_choi' OR rejection_reason IS NOT NULL),
   CONSTRAINT fk_pricing_base     FOREIGN KEY (base_plan_id) REFERENCES pricing_plans(id) ON DELETE SET NULL,
   CONSTRAINT fk_pricing_creator  FOREIGN KEY (created_by)   REFERENCES users(id) ON DELETE SET NULL,
@@ -267,6 +291,24 @@ CREATE TABLE billing_periods (
   CONSTRAINT fk_period_locker  FOREIGN KEY (locked_by)  REFERENCES users(id) ON DELETE SET NULL,
   CONSTRAINT fk_period_reopener FOREIGN KEY (reopened_by) REFERENCES users(id) ON DELETE SET NULL,
   INDEX idx_period_status (status)
+) ENGINE=InnoDB;
+
+-- A period's original meter population is immutable after lock. Open periods
+-- derive membership from meters.effective_from; reopened periods retain this snapshot.
+CREATE TABLE billing_period_meter_snapshots (
+  billing_period_id INT UNSIGNED NOT NULL PRIMARY KEY,
+  source ENUM('migration','locked') NOT NULL,
+  captured_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_period_meter_snapshot_period FOREIGN KEY (billing_period_id) REFERENCES billing_periods(id) ON DELETE RESTRICT
+) ENGINE=InnoDB;
+
+CREATE TABLE billing_period_meter_memberships (
+  billing_period_id INT UNSIGNED NOT NULL,
+  meter_id INT UNSIGNED NOT NULL,
+  PRIMARY KEY (billing_period_id, meter_id),
+  INDEX idx_period_meter_membership_meter (meter_id),
+  CONSTRAINT fk_period_meter_membership_snapshot FOREIGN KEY (billing_period_id) REFERENCES billing_period_meter_snapshots(billing_period_id) ON DELETE RESTRICT,
+  CONSTRAINT fk_period_meter_membership_meter FOREIGN KEY (meter_id) REFERENCES meters(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
 -- FN-04.03/04.05 | [TL] FR-04, 2.4 (control total)
@@ -554,6 +596,7 @@ CREATE TABLE inspection_cases (
   alert_id            BIGINT UNSIGNED NOT NULL,
   content             VARCHAR(500) NOT NULL COMMENT 'Nội dung yêu cầu kiểm tra',
   assigned_to         INT UNSIGNED NOT NULL COMMENT 'Kỹ thuật được giao',
+  due_at             DATETIME NULL COMMENT 'Hạn xử lý; NULL = chưa có hạn',
   status              ENUM('da_giao','da_co_ket_qua','da_dong') NOT NULL DEFAULT 'da_giao',
   result_conclusion   ENUM('canh_bao_dung','canh_bao_sai','do_ghi_sai','khong_xac_dinh',
                            'cong_to_binh_thuong','loi_ghi_chi_so','nghi_ngo_cong_to','khong_tiep_can','khac') NULL
@@ -567,6 +610,7 @@ CREATE TABLE inspection_cases (
   CONSTRAINT fk_case_assignee FOREIGN KEY (assigned_to) REFERENCES users(id) ON DELETE RESTRICT,
   CONSTRAINT fk_case_creator FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE RESTRICT,
   INDEX idx_case_assignee (assigned_to),
+  INDEX idx_case_due_status (due_at, status, assigned_to),
   INDEX idx_case_status (status)
 ) ENGINE=InnoDB;
 
@@ -604,6 +648,10 @@ CREATE TABLE recommendations (
   CONSTRAINT fk_rec_rule FOREIGN KEY (recommendation_rule_id) REFERENCES recommendation_rules(id) ON DELETE RESTRICT,
   UNIQUE KEY uq_rec_alert_rule (alert_id, recommendation_rule_id) COMMENT '[STEP 12 D-1] 1 khuyến nghị / (cảnh báo, quy tắc); Service vẫn khoá dòng cảnh báo trước khi ghi'
 ) ENGINE=InnoDB;
+
+-- Additive dashboard decision/action schema was applied manually after this base dump.
+-- Fresh installs must execute database/migrations/20261014_recommendation_revisions.sql first,
+-- then database/migrations/20261027_recommendation_decisions_actions.sql. Do not import either twice.
 
 -- ============================================================================
 -- FN-10.03 (Secondary) - Gửi thông báo phí qua email (STEP 25, patch 004)
@@ -725,13 +773,11 @@ INSERT INTO `apartments` (`id`, `building_id`, `zone_id`, `code`, `area`, `occup
 INSERT INTO `apartments` (`id`, `building_id`, `zone_id`, `code`, `area`, `occupancy_status`, `status`, `created_at`, `updated_at`) VALUES (3,1,3,'CC-2305',70.00,'co_o','hoat_dong','2026-10-04 11:40:19','2026-10-04 11:40:19');
 INSERT INTO `apartments` (`id`, `building_id`, `zone_id`, `code`, `area`, `occupancy_status`, `status`, `created_at`, `updated_at`) VALUES (4,1,3,'CC-2306',70.00,'khong_phat_sinh','hoat_dong','2026-10-04 11:40:19','2026-10-04 11:40:19');
 INSERT INTO `baselines` (`id`, `scope_type`, `scope_id`, `utility_type`, `method`, `n_periods`, `manual_value`, `computed_value`, `effective_date`, `status`, `created_by`, `created_at`) VALUES (1,'apartment',1,'dien','ky_truoc',NULL,NULL,343.00,'2024-07-01','hieu_luc',1,'2026-10-04 11:40:19');
-INSERT INTO `baselines` (`id`, `scope_type`, `scope_id`, `utility_type`, `method`, `n_periods`, `manual_value`, `computed_value`, `effective_date`, `status`, `created_by`, `created_at`) VALUES (2,'apartment',1,'nuoc','ky_truoc',NULL,NULL,16.00,'2024-07-01','hieu_luc',1,'2026-10-04 11:40:19');
-INSERT INTO `baselines` (`id`, `scope_type`, `scope_id`, `utility_type`, `method`, `n_periods`, `manual_value`, `computed_value`, `effective_date`, `status`, `created_by`, `created_at`) VALUES (3,'apartment',2,'dien','ky_truoc',NULL,NULL,150.00,'2024-07-01','hieu_luc',1,'2026-10-04 11:40:19');
-INSERT INTO `baselines` (`id`, `scope_type`, `scope_id`, `utility_type`, `method`, `n_periods`, `manual_value`, `computed_value`, `effective_date`, `status`, `created_by`, `created_at`) VALUES (4,'apartment',2,'nuoc','ky_truoc',NULL,NULL,30.00,'2024-07-01','hieu_luc',1,'2026-10-04 11:40:19');
-INSERT INTO `baselines` (`id`, `scope_type`, `scope_id`, `utility_type`, `method`, `n_periods`, `manual_value`, `computed_value`, `effective_date`, `status`, `created_by`, `created_at`) VALUES (5,'apartment',3,'dien','ky_truoc',NULL,NULL,150.00,'2024-07-01','hieu_luc',1,'2026-10-04 11:40:19');
-INSERT INTO `baselines` (`id`, `scope_type`, `scope_id`, `utility_type`, `method`, `n_periods`, `manual_value`, `computed_value`, `effective_date`, `status`, `created_by`, `created_at`) VALUES (6,'apartment',3,'nuoc','ky_truoc',NULL,NULL,12.00,'2024-07-01','hieu_luc',1,'2026-10-04 11:40:19');
 INSERT INTO `billing_periods` (`id`, `period_code`, `start_date`, `end_date`, `reading_due_date`, `status`, `created_by`, `locked_by`, `locked_at`, `reopened_by`, `reopened_at`, `reopen_reason`, `created_at`, `updated_at`) VALUES (1,'06/2024','2024-06-01','2024-06-30',NULL,'da_khoa',1,1,'2024-07-05 09:00:00',NULL,NULL,NULL,'2026-10-04 11:40:19','2026-10-04 11:40:19');
 INSERT INTO `billing_periods` (`id`, `period_code`, `start_date`, `end_date`, `reading_due_date`, `status`, `created_by`, `locked_by`, `locked_at`, `reopened_by`, `reopened_at`, `reopen_reason`, `created_at`, `updated_at`) VALUES (2,'07/2024','2024-07-01','2024-07-31',NULL,'mo',1,NULL,NULL,NULL,NULL,NULL,'2026-10-04 11:40:19','2026-10-04 11:40:19');
+-- [Phase 1] Ảnh chụp danh sách công tơ của kỳ đã khóa 06/2024, đúng như migration 20261027_meter_period_eligibility tạo cho kỳ đã khóa.
+INSERT INTO `billing_period_meter_snapshots` (`billing_period_id`, `source`, `captured_at`) VALUES (1,'migration','2026-10-04 11:40:19');
+INSERT INTO `billing_period_meter_memberships` (`billing_period_id`, `meter_id`) VALUES (1,1),(1,2),(1,3),(1,4),(1,5),(1,6),(1,7),(1,8);
 INSERT INTO `buildings` (`id`, `code`, `name`, `status`, `created_by`, `created_at`, `updated_at`) VALUES (1,'CHUNGCU-A','Chung cư A','hoat_dong',1,'2026-10-04 11:40:19','2026-10-04 11:40:19');
 INSERT INTO `charge_tier_details` (`id`, `apartment_charge_id`, `meter_reading_id`, `utility_type`, `tier_order`, `tier_from`, `tier_to`, `quantity`, `unit_price`, `amount`) VALUES (1,1,1,'dien',1,0.00,50.00,50.00,1806.00,90300.00);
 INSERT INTO `charge_tier_details` (`id`, `apartment_charge_id`, `meter_reading_id`, `utility_type`, `tier_order`, `tier_from`, `tier_to`, `quantity`, `unit_price`, `amount`) VALUES (2,1,1,'dien',2,50.00,100.00,50.00,1866.00,93300.00);
@@ -756,16 +802,6 @@ INSERT INTO `meter_readings` (`id`, `meter_id`, `billing_period_id`, `previous_r
 INSERT INTO `meter_readings` (`id`, `meter_id`, `billing_period_id`, `previous_reading`, `current_reading`, `consumption`, `status`, `source`, `import_batch_id`, `is_meter_changed`, `old_meter_id`, `note`, `entered_by`, `confirmed_by`, `confirmed_at`, `created_at`, `updated_at`) VALUES (6,6,1,50.00,62.00,12.00,'da_xac_nhan','thu_cong',NULL,0,NULL,NULL,2,1,'2024-07-02 10:10:00','2026-10-04 11:40:19','2026-10-04 11:40:19');
 INSERT INTO `meter_readings` (`id`, `meter_id`, `billing_period_id`, `previous_reading`, `current_reading`, `consumption`, `status`, `source`, `import_batch_id`, `is_meter_changed`, `old_meter_id`, `note`, `entered_by`, `confirmed_by`, `confirmed_at`, `created_at`, `updated_at`) VALUES (7,7,1,0.00,0.00,0.00,'da_xac_nhan','thu_cong',NULL,0,NULL,NULL,2,1,'2024-07-02 10:15:00','2026-10-04 11:40:19','2026-10-04 11:40:19');
 INSERT INTO `meter_readings` (`id`, `meter_id`, `billing_period_id`, `previous_reading`, `current_reading`, `consumption`, `status`, `source`, `import_batch_id`, `is_meter_changed`, `old_meter_id`, `note`, `entered_by`, `confirmed_by`, `confirmed_at`, `created_at`, `updated_at`) VALUES (8,8,1,0.00,0.00,0.00,'da_xac_nhan','thu_cong',NULL,0,NULL,NULL,2,1,'2024-07-02 10:15:00','2026-10-04 11:40:19','2026-10-04 11:40:19');
--- Kỳ 07/2024: BT1-DIEN +31% vs baseline (450/343), BT1-NUOC +31%, CC2305-DIEN +33%, CC2305-NUOC +42% → sẽ sinh cảnh báo khi evaluate
--- CC2306 có CL > 0 dù khong_phat_sinh → J-16 demo
-INSERT INTO `meter_readings` (`id`, `meter_id`, `billing_period_id`, `previous_reading`, `current_reading`, `consumption`, `status`, `source`, `import_batch_id`, `is_meter_changed`, `old_meter_id`, `note`, `entered_by`, `confirmed_by`, `confirmed_at`, `created_at`, `updated_at`) VALUES (9,1,2,1343.00,1793.00,450.00,'da_xac_nhan','thu_cong',NULL,0,NULL,NULL,2,1,'2024-08-02 10:00:00','2026-10-04 11:40:19','2026-10-04 11:40:19');
-INSERT INTO `meter_readings` (`id`, `meter_id`, `billing_period_id`, `previous_reading`, `current_reading`, `consumption`, `status`, `source`, `import_batch_id`, `is_meter_changed`, `old_meter_id`, `note`, `entered_by`, `confirmed_by`, `confirmed_at`, `created_at`, `updated_at`) VALUES (10,2,2,216.00,237.00,21.00,'da_xac_nhan','thu_cong',NULL,0,NULL,NULL,2,1,'2024-08-02 10:00:00','2026-10-04 11:40:19','2026-10-04 11:40:19');
-INSERT INTO `meter_readings` (`id`, `meter_id`, `billing_period_id`, `previous_reading`, `current_reading`, `consumption`, `status`, `source`, `import_batch_id`, `is_meter_changed`, `old_meter_id`, `note`, `entered_by`, `confirmed_by`, `confirmed_at`, `created_at`, `updated_at`) VALUES (11,3,2,650.00,830.00,180.00,'da_xac_nhan','thu_cong',NULL,0,NULL,NULL,2,1,'2024-08-02 10:05:00','2026-10-04 11:40:19','2026-10-04 11:40:19');
-INSERT INTO `meter_readings` (`id`, `meter_id`, `billing_period_id`, `previous_reading`, `current_reading`, `consumption`, `status`, `source`, `import_batch_id`, `is_meter_changed`, `old_meter_id`, `note`, `entered_by`, `confirmed_by`, `confirmed_at`, `created_at`, `updated_at`) VALUES (12,4,2,130.00,157.00,27.00,'da_xac_nhan','thu_cong',NULL,0,NULL,NULL,2,1,'2024-08-02 10:05:00','2026-10-04 11:40:19','2026-10-04 11:40:19');
-INSERT INTO `meter_readings` (`id`, `meter_id`, `billing_period_id`, `previous_reading`, `current_reading`, `consumption`, `status`, `source`, `import_batch_id`, `is_meter_changed`, `old_meter_id`, `note`, `entered_by`, `confirmed_by`, `confirmed_at`, `created_at`, `updated_at`) VALUES (13,5,2,450.00,650.00,200.00,'da_xac_nhan','thu_cong',NULL,0,NULL,NULL,2,1,'2024-08-02 10:10:00','2026-10-04 11:40:19','2026-10-04 11:40:19');
-INSERT INTO `meter_readings` (`id`, `meter_id`, `billing_period_id`, `previous_reading`, `current_reading`, `consumption`, `status`, `source`, `import_batch_id`, `is_meter_changed`, `old_meter_id`, `note`, `entered_by`, `confirmed_by`, `confirmed_at`, `created_at`, `updated_at`) VALUES (14,6,2,62.00,79.00,17.00,'da_xac_nhan','thu_cong',NULL,0,NULL,NULL,2,1,'2024-08-02 10:10:00','2026-10-04 11:40:19','2026-10-04 11:40:19');
-INSERT INTO `meter_readings` (`id`, `meter_id`, `billing_period_id`, `previous_reading`, `current_reading`, `consumption`, `status`, `source`, `import_batch_id`, `is_meter_changed`, `old_meter_id`, `note`, `entered_by`, `confirmed_by`, `confirmed_at`, `created_at`, `updated_at`) VALUES (15,7,2,0.00,5.00,5.00,'da_xac_nhan','thu_cong',NULL,0,NULL,NULL,2,1,'2024-08-02 10:15:00','2026-10-04 11:40:19','2026-10-04 11:40:19');
-INSERT INTO `meter_readings` (`id`, `meter_id`, `billing_period_id`, `previous_reading`, `current_reading`, `consumption`, `status`, `source`, `import_batch_id`, `is_meter_changed`, `old_meter_id`, `note`, `entered_by`, `confirmed_by`, `confirmed_at`, `created_at`, `updated_at`) VALUES (16,8,2,0.00,3.00,3.00,'da_xac_nhan','thu_cong',NULL,0,NULL,NULL,2,1,'2024-08-02 10:15:00','2026-10-04 11:40:19','2026-10-04 11:40:19');
 INSERT INTO `meters` (`id`, `apartment_id`, `meter_code`, `utility_type`, `usage_type`, `display_label`, `initial_reading`, `status`, `created_at`, `updated_at`) VALUES (1,1,'BT1-DIEN','dien','sinh_hoat',NULL,1000.00,'hoat_dong','2026-10-04 11:40:19','2026-10-04 11:40:19');
 INSERT INTO `meters` (`id`, `apartment_id`, `meter_code`, `utility_type`, `usage_type`, `display_label`, `initial_reading`, `status`, `created_at`, `updated_at`) VALUES (2,1,'BT1-NUOC','nuoc','sinh_hoat',NULL,200.00,'hoat_dong','2026-10-04 11:40:19','2026-10-04 11:40:19');
 INSERT INTO `meters` (`id`, `apartment_id`, `meter_code`, `utility_type`, `usage_type`, `display_label`, `initial_reading`, `status`, `created_at`, `updated_at`) VALUES (3,2,'S01-DIEN','dien','kinh_doanh',NULL,500.00,'hoat_dong','2026-10-04 11:40:19','2026-10-04 11:40:19');
@@ -819,8 +855,252 @@ INSERT INTO `zones` (`id`, `building_id`, `code`, `name`, `zone_type`, `status`,
 INSERT INTO `zones` (`id`, `building_id`, `code`, `name`, `zone_type`, `status`, `created_at`, `updated_at`) VALUES (2,1,'KHU-SH','Khu Shophouse','shophouse','hoat_dong','2026-10-04 11:40:19','2026-10-04 11:40:19');
 INSERT INTO `zones` (`id`, `building_id`, `code`, `name`, `zone_type`, `status`, `created_at`, `updated_at`) VALUES (3,1,'KHU-CC','Khu Chung cư','chung_cu','hoat_dong','2026-10-04 11:40:19','2026-10-04 11:40:19');
 
+-- ============================================================================
+-- [Phase 1 / C-03] CÁC MIGRATION ĐÃ GỘP VÀO FILE CÀI MỚI (cấu trúc khớp DB thật energy_dss, kiểm tra 07/12/2026)
+--   20261013_billing_reconciliation           3 bảng + 6 trigger
+--   20261014_recommendation_revisions         1 bảng + 2 trigger
+--   20261027_building_alert_scope             alerts.building_id (KHÔNG có chk_alert_scope_target - xem H-04)
+--   20261027_recommendation_decisions_actions 2 bảng + 3 trigger
+--   20261028_dss_automation_jobs              1 bảng
+--   20261105_inspection_assignment_email      1 bảng (users.email đã có ở trên)
+--   20261106_ai_utility_reports               1 bảng
+-- Đã có sẵn ở phần trên: 20261018_zalo_notifications, 20261027_meter_period_eligibility,
+--   20261112_inspection_case_due_at, 20261112_user_notifications.
+-- Cài mới KHÔNG cần chạy thêm file nào trong database/migrations/ (các file đó chỉ dành cho DB cũ).
+-- ============================================================================
+
+-- ---- 20261013_billing_reconciliation
+CREATE TABLE billing_adjustment_requests (
+ id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ charge_id BIGINT UNSIGNED NOT NULL,
+ initiated_by INT UNSIGNED NOT NULL,
+ status ENUM('submitted','approved','rejected','withdrawn','stale_input') NOT NULL DEFAULT 'submitted',
+ effective_date DATE NOT NULL,
+ explanation VARCHAR(1000) NOT NULL,
+ evidence VARCHAR(2000) NOT NULL,
+ amount DECIMAL(14,2) NOT NULL,
+ input_hash CHAR(64) NOT NULL,
+ snapshot LONGTEXT NOT NULL,
+ idempotency_key CHAR(64) NOT NULL UNIQUE,
+ decided_by INT UNSIGNED NULL,
+ decision_reason VARCHAR(1000) NULL,
+ created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ decided_at DATETIME NULL,
+ CONSTRAINT fk_bar_charge FOREIGN KEY (charge_id) REFERENCES apartment_charges(id),
+ CONSTRAINT fk_bar_initiator FOREIGN KEY (initiated_by) REFERENCES users(id),
+ CONSTRAINT fk_bar_decider FOREIGN KEY (decided_by) REFERENCES users(id),
+ CONSTRAINT chk_bar_amount CHECK (amount >= 0),
+ CONSTRAINT chk_bar_separation CHECK (status <> 'approved' OR (decided_by IS NOT NULL AND decided_by <> initiated_by)),
+ KEY idx_bar_charge (charge_id,status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE billing_reconciliations (
+ id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ request_id BIGINT UNSIGNED NOT NULL UNIQUE,
+ charge_id BIGINT UNSIGNED NOT NULL UNIQUE,
+ approved_by INT UNSIGNED NOT NULL,
+ input_hash CHAR(64) NOT NULL,
+ snapshot LONGTEXT NOT NULL,
+ created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ CONSTRAINT fk_br_request FOREIGN KEY (request_id) REFERENCES billing_adjustment_requests(id),
+ CONSTRAINT fk_br_charge FOREIGN KEY (charge_id) REFERENCES apartment_charges(id),
+ CONSTRAINT fk_br_approver FOREIGN KEY (approved_by) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE supplementary_debits (
+ id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ reconciliation_id BIGINT UNSIGNED NOT NULL UNIQUE,
+ charge_id BIGINT UNSIGNED NOT NULL UNIQUE,
+ amount DECIMAL(14,2) NOT NULL,
+ created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ CONSTRAINT fk_sd_reconciliation FOREIGN KEY (reconciliation_id) REFERENCES billing_reconciliations(id),
+ CONSTRAINT fk_sd_charge FOREIGN KEY (charge_id) REFERENCES apartment_charges(id),
+ CONSTRAINT chk_sd_amount CHECK (amount > 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- Immutable financial documents; requests may transition, but submitted content may not change.
+DELIMITER $$
+CREATE TRIGGER br_no_update BEFORE UPDATE ON billing_reconciliations FOR EACH ROW
+BEGIN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Immutable reconciliation'; END$$
+CREATE TRIGGER br_no_delete BEFORE DELETE ON billing_reconciliations FOR EACH ROW
+BEGIN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Immutable reconciliation'; END$$
+CREATE TRIGGER sd_no_update BEFORE UPDATE ON supplementary_debits FOR EACH ROW
+BEGIN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Immutable supplementary debit'; END$$
+CREATE TRIGGER sd_no_delete BEFORE DELETE ON supplementary_debits FOR EACH ROW
+BEGIN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Immutable supplementary debit'; END$$
+CREATE TRIGGER bar_no_delete BEFORE DELETE ON billing_adjustment_requests FOR EACH ROW
+BEGIN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Keep adjustment history'; END$$
+CREATE TRIGGER bar_transition BEFORE UPDATE ON billing_adjustment_requests FOR EACH ROW
+BEGIN
+ IF OLD.status <> 'submitted' OR NEW.status NOT IN ('approved','rejected','withdrawn','stale_input')
+ OR NOT (OLD.id <=> NEW.id) OR NOT (OLD.charge_id <=> NEW.charge_id) OR NOT (OLD.initiated_by <=> NEW.initiated_by)
+ OR NOT (OLD.effective_date <=> NEW.effective_date) OR NOT (OLD.amount <=> NEW.amount)
+ OR NOT (OLD.explanation <=> NEW.explanation) OR NOT (OLD.evidence <=> NEW.evidence)
+ OR NOT (OLD.input_hash <=> NEW.input_hash) OR NOT (OLD.snapshot <=> NEW.snapshot)
+ OR NOT (OLD.idempotency_key <=> NEW.idempotency_key) OR NOT (OLD.created_at <=> NEW.created_at)
+ THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Immutable submitted request or invalid transition'; END IF;
+END$$
+DELIMITER ;
+
+-- ---- 20261014_recommendation_revisions
+CREATE TABLE recommendation_revisions (
+ id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ alert_id BIGINT UNSIGNED NOT NULL,
+ recommendation_rule_id INT UNSIGNED NOT NULL,
+ legacy_recommendation_id BIGINT UNSIGNED NULL,
+ previous_revision_id BIGINT UNSIGNED NULL,
+ workflow_stage VARCHAR(40) NOT NULL,
+ category VARCHAR(80) NOT NULL,
+ recommendation_text VARCHAR(500) NOT NULL,
+ context_hash CHAR(64) NOT NULL,
+ snapshot_json LONGTEXT NOT NULL,
+ created_by INT UNSIGNED NOT NULL,
+ created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ UNIQUE KEY uq_rec_revision_context (alert_id,recommendation_rule_id,context_hash),
+ KEY idx_rec_revision_alert (alert_id,id),
+ CONSTRAINT fk_recr_alert FOREIGN KEY (alert_id) REFERENCES alerts(id),
+ CONSTRAINT fk_recr_rule FOREIGN KEY (recommendation_rule_id) REFERENCES recommendation_rules(id),
+ CONSTRAINT fk_recr_legacy FOREIGN KEY (legacy_recommendation_id) REFERENCES recommendations(id),
+ CONSTRAINT fk_recr_previous FOREIGN KEY (previous_revision_id) REFERENCES recommendation_revisions(id),
+ CONSTRAINT fk_recr_actor FOREIGN KEY (created_by) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+DELIMITER $$
+CREATE TRIGGER rec_revision_no_update BEFORE UPDATE ON recommendation_revisions FOR EACH ROW
+BEGIN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Immutable recommendation revision'; END$$
+CREATE TRIGGER rec_revision_no_delete BEFORE DELETE ON recommendation_revisions FOR EACH ROW
+BEGIN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Preserve recommendation revision history'; END$$
+DELIMITER ;
+
+-- ---- 20261027_building_alert_scope (bỏ chk_alert_scope_target: MySQL 8 / MariaDB >= 10.5 từ chối CHECK trên alert_rule_id
+--      vì cột có khóa ngoại với hành động tham chiếu; DB thật cũng không có ràng buộc này. Ứng dụng chỉ tạo cảnh báo
+--      cấp tòa nhà qua BuildingAnomalyEvaluationService với building_id có giá trị, apartment_id/meter_id NULL, source='rule'.)
+ALTER TABLE alerts
+    MODIFY COLUMN apartment_id INT UNSIGNED NULL,
+    ADD COLUMN building_id INT UNSIGNED NULL AFTER meter_id,
+    ADD INDEX idx_alert_building (building_id),
+    ADD UNIQUE INDEX uq_alert_building_dedupe (alert_rule_id, building_id, billing_period_id),
+    ADD CONSTRAINT fk_alert_building
+        FOREIGN KEY (building_id) REFERENCES buildings(id) ON DELETE RESTRICT;
+
+-- ---- 20261027_recommendation_decisions_actions
+CREATE TABLE recommendation_decisions (
+ id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ recommendation_id BIGINT UNSIGNED NULL, recommendation_revision_id BIGINT UNSIGNED NULL,
+ decision_type ENUM('chap_nhan','tu_choi','yeu_cau_kiem_tra') NOT NULL,
+ reason VARCHAR(500) NULL, inspection_case_id BIGINT UNSIGNED NULL,
+ decided_by INT UNSIGNED NOT NULL, decided_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ UNIQUE KEY uq_recdecision_id_type(id,decision_type), UNIQUE KEY uq_recdecision_legacy(recommendation_id),
+ UNIQUE KEY uq_recdecision_revision(recommendation_revision_id), UNIQUE KEY uq_recdecision_case(inspection_case_id),
+ KEY idx_recdecision_type_time(decision_type,decided_at), KEY idx_recdecision_actor(decided_by),
+ CONSTRAINT fk_recdecision_actor FOREIGN KEY(decided_by) REFERENCES users(id),
+ CONSTRAINT fk_recdecision_case FOREIGN KEY(inspection_case_id) REFERENCES inspection_cases(id),
+ CONSTRAINT fk_recdecision_legacy FOREIGN KEY(recommendation_id) REFERENCES recommendations(id),
+ CONSTRAINT fk_recdecision_revision FOREIGN KEY(recommendation_revision_id) REFERENCES recommendation_revisions(id),
+ CONSTRAINT chk_recdecision_target CHECK((recommendation_id IS NOT NULL AND recommendation_revision_id IS NULL) OR (recommendation_id IS NULL AND recommendation_revision_id IS NOT NULL)),
+ CONSTRAINT chk_recdecision_reason CHECK(decision_type='chap_nhan' OR (reason IS NOT NULL AND CHAR_LENGTH(TRIM(reason))>0)),
+ CONSTRAINT chk_recdecision_inspection CHECK((decision_type='yeu_cau_kiem_tra' AND inspection_case_id IS NOT NULL) OR (decision_type IN('chap_nhan','tu_choi') AND inspection_case_id IS NULL))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+CREATE TABLE recommendation_actions (
+ id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, recommendation_decision_id BIGINT UNSIGNED NOT NULL,
+ origin_decision_type ENUM('chap_nhan','tu_choi','yeu_cau_kiem_tra') NOT NULL DEFAULT 'chap_nhan',
+ idempotency_key CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, content VARCHAR(500) NOT NULL,
+ assigned_to INT UNSIGNED NOT NULL, due_at DATETIME NULL,
+ status ENUM('cho_thuc_hien','dang_thuc_hien','hoan_thanh','da_huy') NOT NULL DEFAULT 'cho_thuc_hien',
+ completed_at DATETIME NULL,cancelled_at DATETIME NULL,created_by INT UNSIGNED NOT NULL,
+ created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ UNIQUE KEY uq_recaction_idempotency(idempotency_key),KEY idx_recaction_decision_type(recommendation_decision_id,origin_decision_type),
+ KEY idx_recaction_assignee_status(assigned_to,status),KEY idx_recaction_overdue(status,due_at),KEY idx_recaction_creator(created_by),
+ CONSTRAINT fk_recaction_assignee FOREIGN KEY(assigned_to) REFERENCES users(id),CONSTRAINT fk_recaction_creator FOREIGN KEY(created_by) REFERENCES users(id),
+ CONSTRAINT fk_recaction_decision_type FOREIGN KEY(recommendation_decision_id,origin_decision_type) REFERENCES recommendation_decisions(id,decision_type),
+ CONSTRAINT chk_recaction_origin CHECK(origin_decision_type='chap_nhan'),CONSTRAINT chk_recaction_content CHECK(CHAR_LENGTH(TRIM(content))>0),
+ CONSTRAINT chk_recaction_completion CHECK((status='hoan_thanh' AND completed_at IS NOT NULL AND cancelled_at IS NULL) OR (status='da_huy' AND cancelled_at IS NOT NULL AND completed_at IS NULL) OR (status IN('cho_thuc_hien','dang_thuc_hien') AND completed_at IS NULL AND cancelled_at IS NULL))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+DELIMITER $$
+CREATE TRIGGER rec_decision_no_update BEFORE UPDATE ON recommendation_decisions FOR EACH ROW BEGIN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Immutable recommendation decision'; END$$
+CREATE TRIGGER rec_decision_no_delete BEFORE DELETE ON recommendation_decisions FOR EACH ROW BEGIN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Preserve recommendation decision history'; END$$
+CREATE TRIGGER rec_action_no_delete BEFORE DELETE ON recommendation_actions FOR EACH ROW BEGIN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Preserve recommendation action history'; END$$
+DELIMITER ;
+
+-- ---- 20261028_dss_automation_jobs
+CREATE TABLE dss_automation_jobs (
+    id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    billing_period_id INT UNSIGNED NOT NULL,
+    event_key VARCHAR(64) NOT NULL,
+    requested_by INT UNSIGNED NULL,
+    source ENUM('approval', 'recovery') NOT NULL,
+    status ENUM('pending', 'processing', 'completed', 'failed') NOT NULL DEFAULT 'pending',
+    attempt_count TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    available_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    locked_at DATETIME NULL,
+    result_json LONGTEXT NULL,
+    last_error TEXT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_dss_automation_period_event (billing_period_id, event_key),
+    KEY idx_dss_automation_due (status, available_at, id),
+    KEY idx_dss_automation_lease (status, locked_at),
+    CONSTRAINT fk_dss_automation_period FOREIGN KEY (billing_period_id)
+        REFERENCES billing_periods (id) ON DELETE RESTRICT,
+    CONSTRAINT fk_dss_automation_requester FOREIGN KEY (requested_by)
+        REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+-- ---- 20261105_inspection_assignment_email (bảng thông báo giao việc)
+CREATE TABLE inspection_assignment_notifications (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ inspection_case_id BIGINT UNSIGNED NULL,
+ recommendation_action_id BIGINT UNSIGNED NULL,
+ assignment_revision INT UNSIGNED NOT NULL DEFAULT 1,
+ assigned_to INT UNSIGNED NOT NULL,
+ recipient_email VARCHAR(255) NULL,
+ recipient_name VARCHAR(150) NOT NULL,
+ subject VARCHAR(255) NOT NULL,
+ body_html MEDIUMTEXT NOT NULL,
+ body_text MEDIUMTEXT NOT NULL,
+ transport VARCHAR(20) NOT NULL,
+ status ENUM('pending','sent','failed') NOT NULL DEFAULT 'pending',
+ last_error VARCHAR(500) NULL,
+ sent_at DATETIME NULL,
+ created_by INT UNSIGNED NULL,
+ created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ UNIQUE KEY uq_inspection_assignment_event (inspection_case_id, assignment_revision),
+ UNIQUE KEY uq_recommendation_assignment_event (recommendation_action_id, assignment_revision),
+ KEY idx_assignment_notification_status (status, created_at),
+ CONSTRAINT fk_assignment_notice_case FOREIGN KEY (inspection_case_id) REFERENCES inspection_cases(id),
+ CONSTRAINT fk_assignment_notice_action FOREIGN KEY (recommendation_action_id) REFERENCES recommendation_actions(id),
+ CONSTRAINT fk_assignment_notice_assignee FOREIGN KEY (assigned_to) REFERENCES users(id),
+ CONSTRAINT fk_assignment_notice_creator FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- ---- 20261106_ai_utility_reports
+CREATE TABLE IF NOT EXISTS ai_utility_reports (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ created_by INT UNSIGNED NOT NULL,
+ billing_period_id INT UNSIGNED NOT NULL,
+ filters_json JSON NOT NULL,
+ visibility_json JSON NOT NULL,
+ snapshot_json JSON NOT NULL,
+ result_json JSON NULL,
+ fingerprint CHAR(64) NOT NULL,
+ logic_version VARCHAR(40) NOT NULL,
+ prompt_version VARCHAR(40) NOT NULL,
+ provider VARCHAR(40) NOT NULL,
+ model VARCHAR(100) NOT NULL,
+ status ENUM('pending','completed','failed') NOT NULL DEFAULT 'pending',
+ error_message VARCHAR(500) NULL,
+ created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ completed_at DATETIME NULL,
+ INDEX idx_ai_utility_reports_creator (created_by, created_at),
+ INDEX idx_ai_utility_reports_scope (billing_period_id, fingerprint),
+ CONSTRAINT fk_ai_utility_reports_user FOREIGN KEY (created_by) REFERENCES users(id),
+ CONSTRAINT fk_ai_utility_reports_period FOREIGN KEY (billing_period_id) REFERENCES billing_periods(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+
 SET FOREIGN_KEY_CHECKS = 1;
 
 -- ============================================================================
--- TABLE COUNT: 28
+-- TABLE COUNT: 40 (31 bảng của bản trước + 9 bảng từ các migration đã gộp)
 -- ============================================================================

@@ -125,9 +125,11 @@ try {
     $pp = http($jar('kto'), 'GET', $base . '/periods/2');
     $ui = periodEmailUi($pp['body']);
     check($G, 'Kỳ đang mở → KHÔNG hiển thị "Gửi Gmail cho các hộ" / "Hộp thư theo kỳ" / dòng trạng thái', $pp['code'] === 200 && !$ui['send'] && !$ui['done'] && !$ui['mailbox'] && $ui['count'] === [], json_encode($ui));
-    $r = http($jar('kto'), 'POST', $base . '/periods/2/lock', ['csrf_token' => csrfFrom($pp['body'])]);
-    check($G, 'Khóa kỳ THẤT BẠI (chưa đủ chỉ số / bản tính) → kỳ vẫn mở, không tạo email', $r['code'] === 302 && q($pdo, 'SELECT status FROM billing_periods WHERE id = 2') === 'mo'
-        && str_contains(http($jar('kto'), 'GET', $base . '/periods/2')['body'], 'Chưa khóa được kỳ') && $emails($pdo, 2) === 0);
+    check($G, 'Kế toán thấy checklist chốt kỳ nhưng không được khóa', str_contains($pp['body'], 'Checklist trước khi khóa kỳ') && !str_contains($pp['body'], 'lockModal'));
+    $bqlPage = http($jar('bql'), 'GET', $base . '/periods/2');
+    $r = http($jar('bql'), 'POST', $base . '/periods/2/lock', ['csrf_token' => csrfFrom($bqlPage['body'])]);
+    check($G, 'BQL khóa kỳ THẤT BẠI (chưa đủ chỉ số / bản tính) → kỳ vẫn mở, không tạo email', $r['code'] === 302 && q($pdo, 'SELECT status FROM billing_periods WHERE id = 2') === 'mo'
+        && str_contains(http($jar('bql'), 'GET', $base . '/periods/2')['body'], 'Chưa khóa được kỳ') && $emails($pdo, 2) === 0);
     http($jar('kto'), 'POST', $base . '/periods/2/bill-emails/send', ['csrf_token' => csrfFrom($pp['body']), 'back' => 'period']);
     check($G, 'Gửi Gmail theo kỳ chưa khóa (gọi thẳng URL) → từ chối, không tạo email', $emails($pdo, 2) === 0
         && str_contains(http($jar('kto'), 'GET', $base . '/periods/2')['body'], 'Chỉ gửi phiếu theo kỳ sau khi kỳ đã khóa.'));
@@ -155,8 +157,8 @@ try {
 
     // ================================================================ khoá kỳ: KHÔNG tự gửi
     $G = 'LOCK (NO AUTO SEND)';
-    $pp = http($jar('kto'), 'GET', $base . '/periods/2');
-    $r = http($jar('kto'), 'POST', $base . '/periods/2/lock', ['csrf_token' => csrfFrom($pp['body'])]);
+    $pp = http($jar('bql'), 'GET', $base . '/periods/2');
+    $r = http($jar('bql'), 'POST', $base . '/periods/2/lock', ['csrf_token' => csrfFrom($pp['body'])]);
     $after = http($jar('kto'), 'GET', $base . '/periods/2')['body'];
     check($G, 'Khóa kỳ thành công → Đã khóa, toast "Khóa kỳ thành công." + gợi ý nút; KHÔNG tạo email nào', $r['code'] === 302 && q($pdo, 'SELECT status FROM billing_periods WHERE id = 2') === 'da_khoa'
         && str_contains($after, 'Khóa kỳ thành công.') && str_contains($after, 'Gửi Gmail cho các hộ') && !str_contains($after, 'Email: ') && $emails($pdo, 2) === 0);

@@ -9,6 +9,8 @@ use App\Core\ValidationException;
 use App\Core\Validator;
 use App\Repositories\ApartmentRepository;
 use App\Repositories\MeterRepository;
+use DateTimeImmutable;
+use DateTimeZone;
 
 /**
  * FN-02.05 Quản lý đồng hồ đo | [TL] FR-03 (EN) meter ID/utility type/status, 2.2, BR-06, BR-08.
@@ -28,11 +30,13 @@ class MeterService extends BaseService
 
     private MeterRepository $meters;
     private ApartmentRepository $apartments;
+    private ?DateTimeImmutable $registeredAt;
 
-    public function __construct()
+    public function __construct(?DateTimeImmutable $registeredAt = null)
     {
         $this->meters = new MeterRepository();
         $this->apartments = new ApartmentRepository();
+        $this->registeredAt = $registeredAt;
     }
 
     public function list(array $filters, int $page): array
@@ -61,11 +65,18 @@ class MeterService extends BaseService
     {
         return $this->transaction($this->meters, function () use ($input): int {
             $data = $this->validate($input, null);
+            $registeredAt = $this->registeredAt ?? new DateTimeImmutable('now', new DateTimeZone((string) config('app.timezone')));
+            $data['effective_from'] = self::effectiveFrom($registeredAt);
             $id = $this->meters->insertRow($data + ['status' => 'hoat_dong']);
             $this->audit('create', 'meter', $id, null, $this->meters->find($id));
 
             return $id;
         });
+    }
+
+    public static function effectiveFrom(DateTimeImmutable $registeredAt): string
+    {
+        return $registeredAt->modify('first day of next month')->format('Y-m-d');
     }
 
     public function update(int $id, array $input): bool

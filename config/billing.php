@@ -43,9 +43,6 @@ return [
 
     // BR-17: loại xe (FN-02.06) -> loại phí (FN-03.02)
     'parking' => [
-        'xe_dap_dien' => 'gui_xe_dap_dien',
-        'xe_may' => 'gui_xe_may',
-        'o_to' => 'gui_o_to',
     ],
 
     // BR-19 phí mở lại dịch vụ: BLOCKED J-09 / B11 (không có sự kiện kích hoạt, không có cột lưu).
@@ -64,6 +61,5 @@ return [
     'fee_group' => [
         'service' => 'Phí dịch vụ',
         'fire_insurance' => 'Bảo hiểm cháy nổ',
-        'parking' => 'Phí gửi xe',
     ],
 ];

@@ -1,22 +1,22 @@
 <?php
 /**
  * FN-04.02 Nhập chỉ số (UX worklist): trái = danh sách công tơ của kỳ + trạng thái ghi số; phải = thông tin công tơ đang chọn + nhập CSC.
- * Nghiệp vụ không đổi: CSĐ do hệ thống xác định, chỉ nhập CSC, CL do server tính khi lưu, lưu = Nháp chờ BQL duyệt.
+ * CSĐ do hệ thống xác định, chỉ nhập CSC, CL do server tính khi lưu; bản Nháp cần được gửi riêng để BQL duyệt.
  * @var array $period @var array $worklist @var ?array $context @var array $listFilters @var bool $doneAll @var array $form
  */
 $breadcrumbs = [[t('crumbs.readings'), null], [t('page.periods'), '/periods'], [$period['period_code'], '/periods/' . $period['id']], [t('period_show.enter_readings'), null]];
 require BASE_PATH . '/resources/views/partials/breadcrumb.php';
 
-$isLocked = $period['status'] === 'da_khoa';
+$isLocked = !\App\Repositories\BillingPeriodRepository::acceptsReadings($period);
 $canEnter = !$isLocked && can('meter_readings.create');
 $stateLabels = config_labels('readings.worklist_status');
-$stateBadge = ['chua_ghi' => 'badge--danger', 'nhap' => 'badge--warning', 'da_xac_nhan' => 'badge--active'];
+$stateBadge = ['chua_ghi' => 'badge--danger', 'draft' => 'badge--muted', 'nhap' => 'badge--warning', 'returned' => 'badge--danger', 'da_xac_nhan' => 'badge--active'];
 $units = config('pricing.utility_unit');
 $periodPath = '/periods/' . $period['id'];
 $entryPath = $periodPath . '/readings/create';
 
 // Một công tơ của worklist -> dữ liệu hiển thị (dùng cho cả bảng, panel server-side và JSON cho JS)
-$toItem = static function (array $row, array $previous, string $state, ?int $readingId) use ($stateLabels, $units): array {
+$toItem = static function (array $row, array $previous, string $state, ?int $readingId) use ($stateLabels, $units, $isLocked): array {
     $source = match ($previous['source']) {
         'initial' => t('worklist.src_initial'),
         'reading' => t('worklist.src_reading', ['code' => $previous['from_period']]),
@@ -40,6 +40,10 @@ $toItem = static function (array $row, array $previous, string $state, ?int $rea
         'csdSource' => $source,
         'state' => $state,
         'stateLabel' => $stateLabels[$state],
+        'returnReason' => $row['return_reason'] ?? null,
+        'versionToken' => $row['version_token'] ?? null,
+        'canEdit' => !$isLocked && can('meter_readings.update')
+            && ($state !== 'da_xac_nhan' || (auth_user()['role'] ?? '') === 'bql'),
         'blocked' => $previous['blocked'],
         'readingId' => $readingId,
         'csc' => isset($row['current_reading']) && $row['current_reading'] !== null ? format_decimal($row['current_reading']) : '',
@@ -48,7 +52,7 @@ $toItem = static function (array $row, array $previous, string $state, ?int $rea
 };
 
 $items = [];
-$counts = ['chua_ghi' => 0, 'nhap' => 0, 'da_xac_nhan' => 0];
+$counts = ['chua_ghi' => 0, 'draft' => 0, 'nhap' => 0, 'returned' => 0, 'da_xac_nhan' => 0];
 $blockedCount = 0;
 foreach ($worklist as $row) {
     $item = $toItem($row, $row['previous'], $row['state'], $row['reading_id'] !== null ? (int) $row['reading_id'] : null);
@@ -61,8 +65,16 @@ $total = count($items);
 // Công tơ đang chọn: ưu tiên dòng worklist; công tơ ngoài worklist (vd đã ngừng, chưa có chỉ số) -> lấy từ entryContext, backend vẫn kiểm tra khi lưu
 $selected = null;
 if ($context !== null) {
+    $existingReading = $context['existing_reading'];
+    $fallbackMeter = $context['meter'] + [
+        'reading_id' => $existingReading['id'] ?? null,
+        'current_reading' => $existingReading['current_reading'] ?? null,
+        'consumption' => $existingReading['consumption'] ?? null,
+        'return_reason' => $context['return_reason'],
+        'version_token' => $context['existing_version_token'],
+    ];
     $selected = $items[(int) $context['meter']['id']]
-        ?? $toItem($context['meter'], $context['previous'], $context['existing_id'] !== null ? 'nhap' : 'chua_ghi', null);
+        ?? $toItem($fallbackMeter, $context['previous'], $context['existing_state'] ?? 'chua_ghi', $existingReading !== null ? (int) $existingReading['id'] : null);
 }
 $selectedId = $selected['id'] ?? 0;
 $doneAll = $selected === null && $doneAll; // ?meter_id=none sau "Lưu & nhập tiếp" khi không còn công tơ Chưa ghi
@@ -88,8 +100,25 @@ $hasFieldError = has_error($form, 'current_reading');
         <h1 class="page-title"><?= e(t('worklist.heading', ['code' => $period['period_code']])) ?></h1>
     </div>
     <div class="page-head__actions">
+        <?php if ($canEnter && $submitAllDraftCount > 0): ?>
+            <form method="post" action="<?= e(base_url($periodPath . '/readings/submit-all')) ?>"
+                  class="inline-form js-confirm" data-confirm-title="<?= e(t('rd_create.submit_all')) ?>"
+                  data-confirm-message="<?= e(t('rd_create.submit_all_msg', ['n' => (int) $submitAllDraftCount])) ?>"
+                  data-confirm-button="<?= e(t('rd_create.submit_all')) ?>">
+                <?= csrf_field() ?>
+                <input type="hidden" name="q" value="<?= e($listFilters['q']) ?>">
+                <input type="hidden" name="status" value="<?= e($listFilters['status']) ?>">
+                <input type="hidden" name="utility" value="<?= e($listFilters['utility']) ?>">
+                <button type="submit" class="btn btn--primary"><?= e(t('rd_create.submit_all_n', ['n' => (int) $submitAllDraftCount])) ?></button>
+            </form>
+        <?php elseif ($canEnter): ?>
+            <!-- luôn hiện nút gửi duyệt; không có bản Nháp -> khóa (không gửi form) -->
+            <button type="button" class="btn btn--primary" disabled aria-disabled="true" title="<?= e(t('rd_create.submit_none')) ?>"><?= e(t('rd_create.submit_all_n', ['n' => 0])) ?></button>
+        <?php endif; ?>
+        <?php if (!$isLocked && can('meter_readings.import')): ?>
+            <a class="btn btn--secondary" href="<?= e(base_url($periodPath . '/imports/create')) ?>"><?= e(t('ui.import_excel')) ?></a>
+        <?php endif; ?>
         <a class="btn wl-back-btn" href="<?= e(base_url($periodPath)) ?>">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
             <?= e(t('common.actions.back_to_period')) ?>
         </a>
     </div>
@@ -101,18 +130,12 @@ $hasFieldError = has_error($form, 'current_reading');
 
 <div class="wl-stats" role="list" aria-label="<?= e(t('worklist.overview', ['code' => $period['period_code']])) ?>">
     <div class="wl-stat wl-stat--total" role="listitem">
-        <div class="wl-stat__icon wl-stat__icon--blue" aria-hidden="true">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
-        </div>
         <div>
             <span class="wl-stat__label"><?= e(t('worklist.total')) ?></span>
             <span class="wl-stat__value" data-wl-count="total"><?= $total ?></span>
         </div>
     </div>
     <div class="wl-stat wl-stat--danger" role="listitem">
-        <div class="wl-stat__icon wl-stat__icon--orange" aria-hidden="true">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-        </div>
         <div>
             <span class="wl-stat__label"><?= e(config_label('readings.worklist_status', 'chua_ghi')) ?></span>
             <span class="wl-stat__value" data-wl-count="chua_ghi"><?= $counts['chua_ghi'] ?></span>
@@ -120,19 +143,27 @@ $hasFieldError = has_error($form, 'current_reading');
         </div>
     </div>
     <div class="wl-stat wl-stat--warning" role="listitem">
-        <div class="wl-stat__icon wl-stat__icon--yellow" aria-hidden="true">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-        </div>
         <div>
             <span class="wl-stat__label"><?= e(config_label('readings.worklist_status', 'nhap')) ?></span>
             <span class="wl-stat__value" data-wl-count="nhap"><?= $counts['nhap'] ?></span>
             <span class="wl-stat__pct"><?= e($percent($counts['nhap'])) ?></span>
         </div>
     </div>
-    <div class="wl-stat wl-stat--success" role="listitem">
-        <div class="wl-stat__icon wl-stat__icon--green" aria-hidden="true">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+    <div class="wl-stat" role="listitem">
+        <div>
+            <span class="wl-stat__label"><?= e(config_label('readings.worklist_status', 'draft')) ?></span>
+            <span class="wl-stat__value" data-wl-count="draft"><?= $counts['draft'] ?></span>
+            <span class="wl-stat__pct"><?= e($percent($counts['draft'])) ?></span>
         </div>
+    </div>
+    <div class="wl-stat wl-stat--danger" role="listitem">
+        <div>
+            <span class="wl-stat__label"><?= e(config_label('readings.worklist_status', 'returned')) ?></span>
+            <span class="wl-stat__value" data-wl-count="returned"><?= $counts['returned'] ?></span>
+            <span class="wl-stat__pct"><?= e($percent($counts['returned'])) ?></span>
+        </div>
+    </div>
+    <div class="wl-stat wl-stat--success" role="listitem">
         <div>
             <span class="wl-stat__label"><?= e(config_label('readings.worklist_status', 'da_xac_nhan')) ?></span>
             <span class="wl-stat__value" data-wl-count="da_xac_nhan"><?= $counts['da_xac_nhan'] ?></span>
@@ -241,9 +272,17 @@ $hasFieldError = has_error($form, 'current_reading');
             <div class="wl-saved__links">
                 <a class="btn btn--ghost btn--sm" data-wl-link="detail" href="<?= e(base_url('/readings/' . ($selected['readingId'] ?? 0))) ?>"><?= e(t('worklist.view_reading')) ?></a>
                 <?php if (!$isLocked && can('meter_readings.update')): ?>
-                    <a class="action-edit btn btn--ghost btn--sm" data-wl-link="edit" href="<?= e(base_url('/readings/' . ($selected['readingId'] ?? 0) . '/edit')) ?>"<?= ($selected['state'] ?? '') !== 'nhap' ? ' hidden' : '' ?>><?= e(t('worklist.edit_draft')) ?></a>
+                    <a class="action-edit btn btn--ghost btn--sm" data-wl-link="edit" href="<?= e(base_url('/readings/' . ($selected['readingId'] ?? 0) . '/edit')) ?>"<?= empty($selected['canEdit']) ? ' hidden' : '' ?>><?= ($selected['state'] ?? '') === 'returned' ? e(t('rd_create.edit_returned')) : e(t('worklist.edit_draft')) ?></a>
                 <?php endif; ?>
             </div>
+            <p class="form-hint" data-wl-field="returnReason"<?= empty($selected['returnReason']) ? ' hidden' : '' ?>><?= e(t('rd_create.return_reason')) ?> <?= e($selected['returnReason'] ?? '') ?></p>
+            <?php if (!$isLocked && can('meter_readings.create')): ?>
+                <form method="post" action="<?= e(base_url('/readings/' . ($selected['readingId'] ?? 0) . '/submit')) ?>" class="inline-form" data-wl-submit<?= ($selected['state'] ?? '') !== 'draft' ? ' hidden' : '' ?>>
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="version_token" value="<?= e($selected['versionToken'] ?? '') ?>">
+                    <button type="submit" class="btn btn--primary btn--sm"><?= e(t('rd_create.submit')) ?></button>
+                </form>
+            <?php endif; ?>
         </div>
 
         <?php if ($canEnter): ?>
@@ -281,6 +320,14 @@ $hasFieldError = has_error($form, 'current_reading');
                         <input type="text" id="note" name="note" maxlength="500" value="<?= e(form_value($form, null, 'note')) ?>" placeholder="<?= e(t('worklist.note_placeholder')) ?>">
                         <?= field_error($form, 'note') ?>
                     </div>
+                    <?php if (\App\Services\ReadingAnomalyGuard::enabled() || has_error($form, 'anomaly_reason')): /* H-05: chỉ hiện khi đã bật ngưỡng */ ?>
+                    <div class="form-group <?= has_error($form, 'anomaly_reason') ? 'has-error' : '' ?>">
+                        <label for="anomaly_reason"><?= e(t('worklist.anomaly_reason')) ?></label>
+                        <input type="text" id="anomaly_reason" name="anomaly_reason" maxlength="300" value="<?= e(form_value($form, null, 'anomaly_reason')) ?>">
+                        <div class="form-hint"><?= e(t('worklist.anomaly_hint')) ?></div>
+                        <?= field_error($form, 'anomaly_reason') ?>
+                    </div>
+                    <?php endif; ?>
                     <?php if (has_error($form, 'meter_reset')): ?>
                         <div class="notice-box" style="margin-bottom:16px" data-wl-server-error>
                             <?= t('worklist.csc_lt_1_html') ?>

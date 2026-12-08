@@ -6,7 +6,7 @@ declare(strict_types=1);
  * UX FN-04.02 - màn "Nhập chỉ số" dạng worklist (trái: danh sách công tơ + trạng thái; phải: thông tin + nhập CSC).
  *   php tests/reading_worklist_test.php <base_url> <db_tạm>      (gọi qua tests/run_reading_worklist_tests.sh)
  * Seed: kỳ 2 = 07/2024 Mở, 8 công tơ chờ ghi, CSĐ = CSC đã xác nhận 06/2024. Thứ tự worklist: BT1 (1,2), CC-2305 (5,6), CC-2306 (7,8), S01 (3,4).
- * 1) HTTP: trạng thái / thẻ tổng quan / lọc không JS / Lưu nháp / Lưu & nhập tiếp / đã duyệt chỉ đọc / RBAC / CSRF / kỳ khóa.
+ * 1) HTTP: trạng thái / thẻ tổng quan / lọc không JS / lưu nháp + gửi duyệt / Lưu & nhập tiếp / đã duyệt chỉ đọc / RBAC / CSRF / kỳ khóa.
  * 2) JS trong Chrome headless (trang thật + app.js thật): tìm, lọc, chọn dòng, CL xem trước, CSC < CSĐ chặn submit; responsive 1440 / 900 / 500.
  */
 
@@ -98,6 +98,17 @@ function save(string $base, string $jar, string $url, int $meterId, string $csc,
     return http($jar, 'POST', $base . '/periods/' . P . '/readings', $extra + ['csrf_token' => csrfFrom($page['body']), 'meter_id' => (string) $meterId, 'current_reading' => $csc, 'note' => '', 'next' => $next]);
 }
 
+function submitReading(string $base, string $jar, int $readingId): array
+{
+    $page = http($jar, 'GET', $base . '/readings/' . $readingId);
+    preg_match('/name="version_token" value="([^"]+)"/', $page['body'], $token);
+
+    return http($jar, 'POST', $base . '/readings/' . $readingId . '/submit', [
+        'csrf_token' => csrfFrom($page['body']),
+        'version_token' => $token[1] ?? '',
+    ]);
+}
+
 function findChrome(): ?string
 {
     foreach ([(string) getenv('CHROME_BIN'), '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'] as $c) {
@@ -131,7 +142,7 @@ try {
     check($G, 'Bố cục 2 cột: "Danh sách công tơ cần ghi (8)" + "Thông tin công tơ"', str_contains($html, 'Danh sách công tơ cần ghi (8)') && str_contains($html, 'id="wl-panel-title">Thông tin công tơ'));
     check($G, 'Cột: Căn hộ, Mã công tơ, Tiện ích, Nhãn, CSĐ, Trạng thái', (bool) preg_match('#Căn hộ</th><th scope="col">Mã công tơ</th><th scope="col">Tiện ích</th><th scope="col">Nhãn</th><th scope="col" class="num">CSĐ</th><th scope="col">Trạng thái</th>#', $html));
     check($G, '8 công tơ, thứ tự BT1 → CC-2305 → CC-2306 → S01, đều "Chưa ghi"', array_keys($r) === [1, 2, 5, 6, 7, 8, 3, 4] && array_unique(array_column($r, 'state')) === ['chua_ghi'], json_encode(array_keys($r)));
-    check($G, 'Thẻ tổng quan: Tổng 8 / Chưa ghi 8 / Nháp·chờ duyệt 0 / Đã duyệt 0 (+ %)', counts($html) === ['total' => 8, 'chua_ghi' => 8, 'nhap' => 0, 'da_xac_nhan' => 0] && str_contains($html, '100%'), json_encode(counts($html)));
+    check($G, 'Thẻ tổng quan: Tổng 8 / Chưa ghi 8 / Chờ duyệt 0 / Nháp 0 / Trả lại 0 / Đã duyệt 0 (+ %)', counts($html) === ['total' => 8, 'chua_ghi' => 8, 'nhap' => 0, 'draft' => 0, 'returned' => 0, 'da_xac_nhan' => 0] && str_contains($html, '100%'), json_encode(counts($html)));
     check($G, 'Trạng thái có chữ (không chỉ màu): badge "Chưa ghi"', substr_count($html, 'badge badge--danger">Chưa ghi</span>') === 8);
     check($G, 'Không có meter_id → tự chọn công tơ Chưa ghi đầu tiên (BT1-DIEN), dòng được đánh dấu + aria-current', ($r[1]['selected'] ?? false) && str_contains($html, 'aria-current="true">BT1-DIEN</a>'));
     check($G, 'Panel: căn hộ, mã, tiện ích, nhãn, loại sử dụng, CSĐ 1.343 kWh (CSC đã xác nhận kỳ 06/2024)', str_contains($html, 'data-wl-field="apartment">CHUNGCU-A / BT1') && str_contains($html, 'data-wl-field="code">BT1-DIEN')
@@ -141,7 +152,7 @@ try {
     check($G, 'Helper text CSC/CL + aria-describedby', str_contains($html, 'Bạn chỉ cần nhập CSC (chỉ số cuối). Hệ thống tự tính tiêu thụ CL = CSC − CSĐ khi lưu.') && str_contains($html, 'aria-describedby="csc_hint csc_client_error"'));
     check($G, 'Nút: "Lưu & nhập công tơ tiếp theo" (CTA chính, đứng đầu DOM → phím Enter), "Lưu nháp", "Quay về kỳ"', (bool) preg_match('#<div class="wl-actions">\s*<button type="submit" class="btn btn--primary" name="next" value="1">Lưu &amp; nhập công tơ tiếp theo →</button>\s*<button type="submit" class="btn btn--secondary" name="next" value="0">Lưu nháp</button>\s*<a class="btn btn--ghost"[^>]*>Quay về kỳ</a>#', $html));
     check($G, 'Tìm + lọc trạng thái + lọc tiện ích có nhãn (sr-only)', str_contains($html, 'placeholder="Tìm theo căn hộ hoặc mã công tơ..."') && str_contains($html, '<option value="">Tất cả trạng thái</option>')
-        && str_contains($html, '<option value="nhap" >Nháp · chờ BQL duyệt</option>') && str_contains($html, '<label class="sr-only" for="wl_q">') && str_contains($html, '<option value="nuoc" >Nước</option>'));
+        && str_contains($html, '<option value="draft" >Nháp</option>') && str_contains($html, '<option value="nhap" >Chờ BQL duyệt</option>') && str_contains($html, '<label class="sr-only" for="wl_q">') && str_contains($html, '<option value="nuoc" >Nước</option>'));
 
     // ================================================================ 2. Validation giữ nguyên (backend)
     $G = '2 VALIDATION';
@@ -162,19 +173,28 @@ try {
     check($G, '"Lưu nháp" ở lại công tơ vừa lưu, giữ bộ lọc hợp lệ (bỏ status lạ)', str_ends_with($res['location'], '/periods/2/readings/create?q=BT1&meter_id=1'), $res['location']);
     $html = http($jar('kt'), 'GET', $entry . '?q=BT1&meter_id=1')['body'];
     $r = rows($html);
-    check($G, 'Flash: "Đã lưu chỉ số Nháp. Tiêu thụ CL = 57 — chờ BQL duyệt."', str_contains($html, 'Đã lưu chỉ số Nháp. Tiêu thụ CL = 57 — chờ BQL duyệt.'));
-    check($G, 'Dòng BT1-DIEN: Chưa ghi → "Nháp · chờ BQL duyệt"; thẻ tổng quan 8 / 7 / 1 / 0', ($r[1]['state'] ?? '') === 'nhap' && counts($html) === ['total' => 8, 'chua_ghi' => 7, 'nhap' => 1, 'da_xac_nhan' => 0], json_encode(counts($html)));
+    check($G, 'Flash confirms a saved draft must be explicitly submitted', str_contains($html, 'Gửi BQL duyệt khi đã kiểm tra xong.'));
+    check($G, 'Dòng BT1-DIEN ở trạng thái Nháp, chưa chờ duyệt; counters split the two states', ($r[1]['state'] ?? '') === 'draft' && counts($html) === ['total' => 8, 'chua_ghi' => 7, 'nhap' => 0, 'draft' => 1, 'returned' => 0, 'da_xac_nhan' => 0], json_encode(counts($html)));
     check($G, 'Panel công tơ đã có Nháp: không còn form nhập (BR-08), hiện CSC 1.400 / CL 57 + link Sửa chỉ số Nháp (luồng FN-04.07 hiện có)', sectionHidden($html, 'entry') === true && sectionHidden($html, 'saved') === false
         && str_contains($html, 'data-wl-field="csc">1.400') && str_contains($html, 'data-wl-field="cl">57') && (bool) preg_match('#href="[^"]*/readings/' . $saved['id'] . '/edit">Sửa chỉ số Nháp#', $html));
     check($G, 'Lọc phía server (không JS) q=BT1 → chỉ 2 dòng BT1 hiển thị', array_keys(array_filter($r, static fn ($x) => !$x['hidden'])) === [1, 2]);
+    $submit = submitReading($base, $jar('kt'), (int) $saved['id']);
+    $html = http($jar('kt'), 'GET', $entry . '?meter_id=1')['body'];
+    check($G, 'Kỹ thuật gửi Nháp → chuyển sang Chờ BQL duyệt, bộ đếm cập nhật nhất quán', $submit['code'] === 302
+        && (rows($html)[1]['state'] ?? '') === 'nhap'
+        && counts($html) === ['total' => 8, 'chua_ghi' => 7, 'nhap' => 1, 'draft' => 0, 'returned' => 0, 'da_xac_nhan' => 0]);
 
     // ================================================================ 4. Lưu & nhập tiếp
     $G = '4 LƯU & NHẬP TIẾP';
     $res = save($base, $jar('kt'), $entry, 2, '232', '1');
+    $waterReadingId = (int) q($pdo, 'SELECT id FROM meter_readings WHERE meter_id = 2 AND billing_period_id = ?', [P]);
+    submitReading($base, $jar('kt'), $waterReadingId);
     check($G, 'Case 9: BT1-NUOC "Lưu & nhập tiếp" → chuyển sang công tơ Chưa ghi kế tiếp CC2305-DIEN (id 5)', str_ends_with($res['location'], '/readings/create?meter_id=5'), $res['location']);
     $html = http($jar('kt'), 'GET', $entry . '?meter_id=5')['body'];
     check($G, 'Trang kế tiếp: CC2305-DIEN được chọn, form nhập sẵn sàng, flash CL = 16', (rows($html)[5]['selected'] ?? false) && sectionHidden($html, 'entry') === false && str_contains($html, 'Tiêu thụ CL = 16'));
     $res = save($base, $jar('kt'), $entry, 4, '150', '1');
+    $finalReadingId = (int) q($pdo, 'SELECT id FROM meter_readings WHERE meter_id = 4 AND billing_period_id = ?', [P]);
+    submitReading($base, $jar('kt'), $finalReadingId);
     check($G, 'Công tơ cuối danh sách (S01-NUOC) → quay vòng về công tơ Chưa ghi đầu tiên (id 5), bỏ qua công tơ đã ghi', str_ends_with($res['location'], '?meter_id=5'), $res['location']);
 
     // ================================================================ 5. BQL duyệt → chỉ đọc
@@ -183,7 +203,7 @@ try {
     preg_match('/name="token_' . $saved['id'] . '" value="([0-9a-f]{40})"/', $ap, $tk);
     http($jar('bql'), 'POST', $base . '/periods/' . P . '/approvals', ['csrf_token' => csrfFrom($ap), 'reading_ids' => [(string) $saved['id']], 'token_' . $saved['id'] => $tk[1] ?? '']);
     $html = http($jar('kt'), 'GET', $entry . '?meter_id=1')['body'];
-    check($G, 'BQL duyệt BT1-DIEN → dòng "Đã duyệt", thẻ 8 / 5 / 2 / 1', (rows($html)[1]['state'] ?? '') === 'da_xac_nhan' && counts($html) === ['total' => 8, 'chua_ghi' => 5, 'nhap' => 2, 'da_xac_nhan' => 1], json_encode(counts($html)));
+    check($G, 'BQL duyệt BT1-DIEN → dòng "Đã duyệt", counters distinguish draft and pending', (rows($html)[1]['state'] ?? '') === 'da_xac_nhan' && counts($html) === ['total' => 8, 'chua_ghi' => 5, 'nhap' => 2, 'draft' => 0, 'returned' => 0, 'da_xac_nhan' => 1], json_encode(counts($html)));
     check($G, 'Case 10: công tơ Đã duyệt → chỉ đọc: "Chỉ số đã được BQL duyệt.", không form nhập, không nút Lưu, ẩn Sửa Nháp', str_contains($html, 'Chỉ số đã được BQL duyệt.') && sectionHidden($html, 'entry') === true
         && (bool) preg_match('#data-wl-link="edit"[^>]*hidden>Sửa chỉ số Nháp#', $html) && str_contains($html, 'badge badge--active" data-wl-field="stateBadge">Đã duyệt'));
     $before = (string) q($pdo, 'SELECT updated_at FROM meter_readings WHERE id = ?', [$saved['id']]);

@@ -127,7 +127,7 @@ class PaymentTransactionRepository extends BaseRepository
     }
 
     /** Bản tính của kỳ dùng cho thanh toán (đã xác nhận trở lên) kèm căn hộ. */
-    public function chargesOfPeriod(int $periodId, array $statuses): array
+    public function chargesOfPeriod(int $periodId, array $statuses, ?int $buildingId = null, ?int $zoneId = null): array
     {
         $params = ['p' => $periodId];
         $in = [];
@@ -135,11 +135,20 @@ class PaymentTransactionRepository extends BaseRepository
             $in[] = ":s{$i}";
             $params["s{$i}"] = $s;
         }
+        $scope = '';
+        if ($buildingId !== null) {
+            $scope .= ' AND a.building_id = :building_id';
+            $params['building_id'] = $buildingId;
+        }
+        if ($zoneId !== null) {
+            $scope .= ' AND a.zone_id = :zone_id';
+            $params['zone_id'] = $zoneId;
+        }
 
         return $this->fetchAllQuery(
             'SELECT c.id, c.apartment_id, c.billing_period_id, c.status, c.total_due, a.code AS apartment_code, b.code AS building_code
              FROM apartment_charges c JOIN apartments a ON a.id = c.apartment_id JOIN buildings b ON b.id = a.building_id
-             WHERE c.billing_period_id = :p AND c.status IN (' . implode(', ', $in) . ')
+             WHERE c.billing_period_id = :p AND c.status IN (' . implode(', ', $in) . ')' . $scope . '
              ORDER BY b.code, a.code',
             $params
         );
@@ -155,7 +164,7 @@ class PaymentTransactionRepository extends BaseRepository
         );
     }
 
-    private const LIST_SELECT = 'SELECT t.*, c.total_due, c.billing_period_id, a.code AS apartment_code, b.code AS building_code, p.period_code, u.full_name AS reviewed_by_name
+    private const LIST_SELECT = 'SELECT t.*, c.total_due, c.billing_period_id, a.code AS apartment_code, a.building_id, a.zone_id, b.code AS building_code, p.period_code, u.full_name AS reviewed_by_name
         FROM payment_transactions t
         LEFT JOIN apartment_charges c ON c.id = t.apartment_charge_id
         LEFT JOIN apartments a ON a.id = c.apartment_id
@@ -166,6 +175,27 @@ class PaymentTransactionRepository extends BaseRepository
     public function recent(int $limit): array
     {
         return $this->fetchAllQuery(self::LIST_SELECT . ' ORDER BY t.received_at DESC, t.id DESC LIMIT ' . max(1, min(100, $limit)));
+    }
+
+    public function recentForScope(int $periodId, ?int $buildingId, ?int $zoneId, int $limit = 8): array
+    {
+        $params = ['p' => $periodId];
+        $building = '';
+        if ($buildingId !== null) {
+            $building = ' AND a.building_id = :b';
+            $params['b'] = $buildingId;
+        }
+        $zone = '';
+        if ($zoneId !== null) {
+            $zone = ' AND a.zone_id = :z';
+            $params['z'] = $zoneId;
+        }
+
+        return $this->fetchAllQuery(
+            self::LIST_SELECT . " WHERE c.billing_period_id = :p{$building}{$zone}
+             ORDER BY t.received_at DESC, t.id DESC LIMIT " . max(1, min(30, $limit)),
+            $params
+        );
     }
 
     /** Giao dịch còn cần kiểm tra (cũ nhất trước). */

@@ -77,8 +77,8 @@ class ReadingImportService extends BaseService
         if ($period === null) {
             throw ValidationException::withMessage('Kỳ ghi chỉ số không tồn tại.');
         }
-        if ($period['status'] === 'da_khoa') {
-            throw ValidationException::withMessage('Kỳ đã khóa, không thể thay đổi chỉ số.'); // VAL-04.04
+        if (!BillingPeriodRepository::acceptsReadings($period)) {
+            throw ValidationException::withMessage('Kỳ này không ở trạng thái cho phép import chỉ số.'); // VAL-04.04
         }
 
         $originalName = $this->checkFile($file);
@@ -154,8 +154,8 @@ class ReadingImportService extends BaseService
                 throw ValidationException::withMessage('Lô import đã được xác nhận hoặc đã hủy.');
             }
             $period = $this->periods->findForUpdate((int) $batch['billing_period_id']);
-            if ($period['status'] === 'da_khoa') {
-                throw ValidationException::withMessage('Kỳ đã khóa, không thể thay đổi chỉ số.');
+            if (!BillingPeriodRepository::acceptsReadings($period)) {
+                throw ValidationException::withMessage('Kỳ này không ở trạng thái cho phép import chỉ số.');
             }
             if (!is_file(self::storedPath($batchId))) {
                 throw ValidationException::withMessage('Không tìm thấy file tạm của lô — vui lòng tải file lên lại.');
@@ -175,6 +175,7 @@ class ReadingImportService extends BaseService
             }
 
             $savedIds = [];
+            $anomalies = [];
             foreach ($analysis['rows'] as $i => $row) {
                 if ($row['errors'] !== []) {
                     continue;
@@ -190,7 +191,7 @@ class ReadingImportService extends BaseService
                         'status' => 'nhap',
                         'source' => 'import',
                         'import_batch_id' => $batchId,
-                        'note' => null,
+                        'note' => $reading['note'] ?? null,
                         'entered_by' => $this->actorId(),
                     ]);
                     if ($id === null) {
@@ -198,6 +199,9 @@ class ReadingImportService extends BaseService
                         continue;
                     }
                     $rowIds[] = $id;
+                    if (($reading['anomaly'] ?? null) !== null) {
+                        $anomalies[] = ['reading_id' => $id, 'meter_code' => $reading['meter_code']] + $reading['anomaly'];
+                    }
                 }
                 $savedIds = array_merge($savedIds, $rowIds);
             }
@@ -212,7 +216,8 @@ class ReadingImportService extends BaseService
                 'status' => 'da_luu',
             ]);
             $this->batches->replaceErrors($batchId, $this->errorRecords($analysis['rows']));
-            $this->audit('IMPORT_METER_READINGS', 'import_batch', $batchId, ['status' => 'da_kiem_tra'], [
+            $auditExtra = $anomalies === [] ? [] : ['anomalies' => $anomalies]; // H-05: chỉ có khi đã bật ngưỡng và có dòng vượt
+            $this->audit('IMPORT_METER_READINGS', 'import_batch', $batchId, ['status' => 'da_kiem_tra'], $auditExtra + [
                 'status' => 'da_luu',
                 'file_name' => $batch['file_name'],
                 'billing_period_id' => (int) $period['id'],
@@ -328,6 +333,7 @@ class ReadingImportService extends BaseService
         $rows = [];
         $totalRow = null;
         $seenMeters = [];
+        $eligibleMeterIds = array_flip($this->periods->meterIds((int) $period['id']));
         foreach ($sheet as $rowNo => $cells) {
             if ($rowNo <= $headerRowNo || $this->isEmptyRow($cells)) {
                 continue;
@@ -338,7 +344,7 @@ class ReadingImportService extends BaseService
                 $totalRow = $cells;
                 break; // dòng "Tổng" kết thúc dữ liệu
             }
-            $rows[] = $this->analyzeRow($period, $rowNo, $cells, $map, $seenMeters);
+            $rows[] = $this->analyzeRow($period, $rowNo, $cells, $map, $seenMeters, $eligibleMeterIds);
         }
 
         if ($rows === []) {
@@ -380,7 +386,8 @@ class ReadingImportService extends BaseService
                 }
                 $map[$header] = $position;
             }
-            foreach (config('readings.import.optional_headers') as $header) {
+            // H-05: cột tùy chọn "Lý do vượt ngưỡng điện/nước" (nhận theo tên, vị trí bất kỳ)
+            foreach (array_merge(config('readings.import.optional_headers'), array_values((array) config('readings.anomaly.import_reason_headers', []))) as $header) {
                 if (array_key_exists($this->norm($header), $found)) {
                     $map[$header] = $found[$this->norm($header)];
                 }
@@ -392,7 +399,7 @@ class ReadingImportService extends BaseService
         throw new ValidationException(['file' => ['File rỗng.']]);
     }
 
-    private function analyzeRow(array $period, int $rowNo, array $cells, array $map, array &$seenMeters): array
+    private function analyzeRow(array $period, int $rowNo, array $cells, array $map, array &$seenMeters, array $eligibleMeterIds): array
     {
         $stt = trim($cells[$map['STT']] ?? '');
         $ch = trim($cells[$map['CH']] ?? '');
@@ -421,7 +428,10 @@ class ReadingImportService extends BaseService
         }
         $apartment = $apartments[0];
         $row['apartment'] = $apartment['code'];
-        $meters = array_values(array_filter($this->meters->listByApartment((int) $apartment['id']), static fn (array $m): bool => $m['status'] === 'hoat_dong'));
+        $meters = array_values(array_filter(
+            $this->meters->listByApartment((int) $apartment['id']),
+            static fn (array $m): bool => $m['status'] === 'hoat_dong' && isset($eligibleMeterIds[(int) $m['id']])
+        ));
 
         $units = ['dien' => ['Điện CSĐ', 'Điện CSC', 'Điện CL', 'Điện'], 'nuoc' => ['Nước CSĐ', 'Nước CSC', 'Nước CL', 'Nước']];
         foreach ($units as $utility => [$csdKey, $cscKey, $clKey, $name]) {
@@ -489,8 +499,27 @@ class ReadingImportService extends BaseService
                 if ($cl !== '' && Decimal::toCents($cl) !== $result['consumption_cents']) {
                     $row['warnings'][] = "{$name}: CL trong file ({$cl}) khác CL hệ thống tính ({$consumption}) — hệ thống dùng CL tự tính.";
                 }
+                // H-05 / BA #2: vượt ngưỡng (nếu đã bật) → bắt buộc lý do ở cột "Lý do vượt ngưỡng ..." của dòng
+                $note = null;
+                $anomaly = null;
+                $warning = $this->readingService->anomalyWarning($meter, $period, (int) $result['consumption_cents']);
+                if ($warning !== null) {
+                    $reasonHeader = (string) (config('readings.anomaly.import_reason_headers')[$utility] ?? '');
+                    $reason = isset($map[$reasonHeader]) ? trim(preg_replace('/\s+/u', ' ', (string) ($cells[$map[$reasonHeader]] ?? '')) ?? '') : '';
+                    if ($reason === '') {
+                        $row['errors'][] = "Dòng {$label} – {$name}: {$warning} Ghi lý do ở cột \"{$reasonHeader}\" để lưu chỉ số này.";
+                        continue;
+                    }
+                    if (mb_strlen(ReadingAnomalyGuard::NOTE_PREFIX . $reason) > 500) {
+                        $row['errors'][] = "Dòng {$label} – {$name}: lý do vượt ngưỡng tối đa 480 ký tự.";
+                        continue;
+                    }
+                    $note = ReadingAnomalyGuard::NOTE_PREFIX . $reason;
+                    $anomaly = ['warning' => $warning, 'reason' => $reason];
+                }
                 $row['readings'][] = ['meter_id' => (int) $meter['id'], 'meter_code' => $meter['meter_code'], 'utility' => $utility,
-                    'previous' => $previous['value'], 'current' => Decimal::fromCents($result['current_cents']), 'consumption' => $consumption];
+                    'previous' => $previous['value'], 'current' => Decimal::fromCents($result['current_cents']), 'consumption' => $consumption,
+                    'note' => $note, 'anomaly' => $anomaly];
             }
         }
 

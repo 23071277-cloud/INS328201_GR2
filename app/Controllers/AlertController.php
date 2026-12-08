@@ -13,6 +13,7 @@ use App\Services\AlertService;
 use App\Services\AlertVerificationService;
 use App\Services\AlertWorkflowService;
 use App\Services\EmailNotificationService;
+use App\Services\InspectionAssignmentEmailService;
 use App\Services\NoUsageAlertWorkflowService;
 use App\Services\RecommendationService;
 
@@ -31,15 +32,41 @@ class AlertController extends BaseController
 
     public function index(): void
     {
-        $filters = $this->filters(['period_id', 'utility_type', 'zone_id', 'q', 'source', 'priority', 'status', 'rule_id', 'alert_type']);
+        $filters = $this->filters(['period_id', 'building_id', 'utility_type', 'zone_id', 'q', 'source', 'priority', 'status', 'rule_id', 'alert_type']);
         $filters['alert_type'] = array_key_exists($filters['alert_type'], config('alerts.alert_type')) ? $filters['alert_type'] : '';
         $options = $this->alerts->formOptions();
+        $periods = $options['periods'];
+        $latestPeriod = (new \App\Repositories\BillingPeriodRepository())->latestOpenOrLatest();
+        $buildingPeriodId = $filters['period_id'] !== ''
+            ? $filters['period_id']
+            : (string) ($latestPeriod['id'] ?? '');
+        $buildingPeriod = ctype_digit($buildingPeriodId)
+            ? (new \App\Repositories\BillingPeriodRepository())->find((int) $buildingPeriodId)
+            : null;
+        $buildingEvaluation = null;
+        $buildingEvaluationError = null;
+        if (Request::queryString('building_eval') === '1' && can('alerts.evaluate')) {
+            if ($buildingPeriod === null) {
+                $buildingEvaluationError = 'Vui lòng chọn kỳ hợp lệ để chạy thử bất thường cấp tòa.';
+            } else {
+                try {
+                    $buildingEvaluation = (new \App\Services\BuildingAnomalyEvaluationService())
+                        ->dryRun((int) $buildingPeriod['id']);
+                } catch (ValidationException $e) {
+                    $buildingEvaluationError = $e->getMessage();
+                }
+            }
+        }
 
         $this->view('alerts.index', [
             'title' => t('page.alerts'),
             'filters' => $filters,
             'rows' => $this->alerts->list($filters, auth_user()),
-            'periods' => $options['periods'],
+            'periods' => $periods,
+            'buildingPeriodId' => $buildingPeriodId,
+            'buildingPeriod' => $buildingPeriod,
+            'buildingEvaluation' => $buildingEvaluation,
+            'buildingEvaluationError' => $buildingEvaluationError,
             'zones' => $options['zones'],
             'rules' => $options['rules'],
         ]);
@@ -67,6 +94,29 @@ class AlertController extends BaseController
             Flash::error($e->getMessage());
         }
         $this->redirect('/alerts' . (ctype_digit($periodId) ? '?period_id=' . (int) $periodId : ''));
+    }
+
+    public function evaluateBuildings(): void
+    {
+        $periodId = Request::postString('period_id');
+        try {
+            if (!ctype_digit($periodId)) {
+                throw ValidationException::withMessage('Vui lòng chọn kỳ để đánh giá bất thường cấp tòa.');
+            }
+            $result = (new \App\Services\BuildingAnomalyEvaluationService())->generate((int) $periodId);
+            Flash::success(
+                'Đánh giá cấp tòa trên ' . $result['evaluated'] . ' phạm vi: '
+                . count($result['created']) . ' cảnh báo mới, ' . $result['duplicates'] . ' đã có.'
+            );
+            foreach ($result['skipped'] as $reason => $count) {
+                Flash::info("Bỏ qua {$count}: {$reason}");
+            }
+        } catch (ValidationException $e) {
+            Flash::error($e->getMessage());
+        }
+        $this->redirect('/alerts' . (ctype_digit($periodId)
+            ? '?period_id=' . (int) $periodId . '&building_eval=1'
+            : ''));
     }
 
     public function create(): void
@@ -105,6 +155,7 @@ class AlertController extends BaseController
             // FN-08.02: chỉ role có quyền xem khuyến nghị (BQL; KTo/KT: NEED BA)
             'recommendations' => can('recommendations.view') ? (new RecommendationService())->forAlert($alertId) : null,
             'recommendationPreview' => can('recommendations.view') ? (new RecommendationService())->previewForAlert($alertId) : null,
+            'recommendationAssignees' => can('recommendation_actions.create') ? (new \App\Services\RecommendationDecisionService())->assignees() : [],
         ]);
     }
 
@@ -138,9 +189,17 @@ class AlertController extends BaseController
 
     public function requestVerification(string $id): void
     {
-        $this->act($id, fn (int $a) => (new AlertVerificationService())->request($a, Request::postString('content'), Request::postString('assigned_to'), Request::postString('version_token')), 'Đã tạo yêu cầu kiểm tra lại cho Kỹ thuật.');
+        $this->act($id, function (int $a): void {
+            $caseId = (new AlertVerificationService())->request($a, Request::postString('content'), Request::postString('assigned_to'), Request::postString('version_token'), Request::postString('due_at'));
+            $mail = (new InspectionAssignmentEmailService())->sendInspection($caseId);
+            if ($mail['status'] === 'failed') Flash::error('Đã giao kiểm tra, nhưng chưa gửi được email thông báo');
+        }, 'Đã giao kiểm tra cho Kỹ thuật.');
     }
 
+    public function updateVerificationDue(string $id): void
+    {
+        $this->act($id, fn (int $a) => (new AlertVerificationService())->updateDueAt($a, Request::postString('due_at')), html_entity_decode('&#272;&#227; c&#7853;p nh&#7853;t h&#7841;n x&#7917; l&#253;.', ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+    }
     public function verificationResult(string $id): void
     {
         $alertId = $this->routeId($id);
@@ -220,7 +279,7 @@ class AlertController extends BaseController
         } catch (ValidationException $e) {
             $old = [];
             foreach (['priority', 'note', 'content', 'assigned_to', 'result_conclusion', 'rechecked_value', 'decision', 'current_reading', 'close_reason', 'reopen_reason',
-                'contact_type', 'contact_time', 'result', 'contact_note', 'conclusion', 'conclusion_note', 'follow_up_date', 'reading_id', 'adjust_note'] as $k) {
+                'due_at', 'contact_type', 'contact_time', 'result', 'contact_note', 'conclusion', 'conclusion_note', 'follow_up_date', 'reading_id', 'adjust_note'] as $k) {
                 $old[$k] = Request::postString($k);
             }
             $this->backWithErrors('/alerts/' . $alertId, $e, $old);

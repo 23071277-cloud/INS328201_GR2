@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Repositories;
 
 use App\Core\BaseRepository;
+use App\Core\Schema;
 use PDOException;
 
 class UserRepository extends BaseRepository
@@ -12,8 +13,14 @@ class UserRepository extends BaseRepository
     protected string $table = 'users';
 
     /** Cột an toàn để hiển thị - KHÔNG bao giờ chọn password_hash cho màn hình (STEP 15). */
-    private const PUBLIC_COLUMNS = 'u.id, u.username, u.full_name, u.role, u.status, u.failed_login_count, u.locked_until,
+    private const PUBLIC_COLUMNS = 'u.id, u.username, u.full_name, u.email, u.role, u.status, u.failed_login_count, u.locked_until,
         u.last_login_at, u.created_by, u.created_at, u.updated_at';
+
+    /** C-01: DB cũ chưa có users.email → trả email = NULL thay vì lỗi SQL. */
+    private function publicColumns(): string
+    {
+        return Schema::hasColumn('users', 'email') ? self::PUBLIC_COLUMNS : str_replace('u.email,', 'NULL AS email,', self::PUBLIC_COLUMNS);
+    }
 
     public function findByUsername(string $username): ?array
     {
@@ -22,6 +29,19 @@ class UserRepository extends BaseRepository
         $row = $stmt->fetch();
 
         return $row ?: null;
+    }
+
+    /**
+     * Đăng nhập Google: các tài khoản có email trùng (không phân biệt hoa thường).
+     * Trả danh sách để nơi gọi từ chối khi trùng nhiều tài khoản.
+     * @return list<array>
+     */
+    public function findAllByEmail(string $email): array
+    {
+        $stmt = $this->db->prepare('SELECT * FROM users WHERE email IS NOT NULL AND LOWER(TRIM(email)) = LOWER(TRIM(:email)) LIMIT 3');
+        $stmt->execute(['email' => $email]);
+
+        return $stmt->fetchAll() ?: [];
     }
 
     /** FN-01.03 danh sách: tìm theo username/họ tên, lọc role, trạng thái; phân trang. */
@@ -43,7 +63,7 @@ class UserRepository extends BaseRepository
         }
 
         return $this->paginateQuery(
-            self::PUBLIC_COLUMNS . ', c.full_name AS created_by_name',
+            $this->publicColumns() . ', c.full_name AS created_by_name',
             'FROM users u LEFT JOIN users c ON c.id = u.created_by WHERE ' . implode(' AND ', $where),
             $params,
             'u.id',
@@ -55,7 +75,7 @@ class UserRepository extends BaseRepository
     /** Chi tiết để hiển thị (không có password_hash). */
     public function findPublic(int $id): ?array
     {
-        $stmt = $this->db->prepare('SELECT ' . self::PUBLIC_COLUMNS . ', c.full_name AS created_by_name
+        $stmt = $this->db->prepare('SELECT ' . $this->publicColumns() . ', c.full_name AS created_by_name
             FROM users u LEFT JOIN users c ON c.id = u.created_by WHERE u.id = :id');
         $stmt->execute(['id' => $id]);
         $row = $stmt->fetch();

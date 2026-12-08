@@ -41,6 +41,7 @@ function runSql(PDO $db,string $path): void
 $db->exec('SET FOREIGN_KEY_CHECKS=0');
 runSql($db,__DIR__.'/support/reconciliation_schema.sql');
 $db->exec('SET FOREIGN_KEY_CHECKS=1');
+runSql($db,dirname(__DIR__).'/database/migrations/20261027_meter_period_eligibility.sql');
 runSql($db,dirname(__DIR__).'/database/migrations/20261013_billing_reconciliation.sql');
 
 $checks=0;
@@ -65,10 +66,14 @@ foreach ([[1,0,50,1806],[2,50,100,1866],[3,100,200,2167],[4,200,null,2500]] as [
 $water=insert('pricing_plans',['price_type'=>'utility','utility_type'=>'nuoc','usage_type'=>'sinh_hoat','effective_date'=>'2024-01-01','status'=>'hieu_luc']);
 insert('pricing_tiers',['pricing_plan_id'=>$water,'tier_order'=>1,'tier_from'=>0,'tier_to'=>null,'unit_price'=>11045]);
 function fixture(string $code,bool $parking = true): int {
-    global $building,$period;
+    global $db,$building,$period;
+    $snapshot=$db->prepare("INSERT IGNORE INTO billing_period_meter_snapshots (billing_period_id,source) VALUES (?,'locked')");
+    $snapshot->execute([$period]);
     $apartment=insert('apartments',['building_id'=>$building,'code'=>$code,'area'=>'80.00']);
     foreach (['dien'=>[200,360,160],'nuoc'=>[20,30,10]] as $utility=>[$previous,$current,$consumption]) {
         $meter=insert('meters',['apartment_id'=>$apartment,'meter_code'=>$code.'-'.$utility,'utility_type'=>$utility,'usage_type'=>'sinh_hoat']);
+        $membership=$db->prepare('INSERT INTO billing_period_meter_memberships (billing_period_id,meter_id) VALUES (?,?)');
+        $membership->execute([$period,$meter]);
         insert('meter_readings',['meter_id'=>$meter,'billing_period_id'=>$period,'previous_reading'=>$previous,'current_reading'=>$current,
             'consumption'=>$consumption,'entered_by'=>3,'confirmed_by'=>1,'status'=>'da_xac_nhan']);
     }

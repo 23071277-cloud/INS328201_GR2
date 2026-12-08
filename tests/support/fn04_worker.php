@@ -20,6 +20,7 @@ if ($db === '' || $db === 'energy_dss') {
 }
 
 require dirname(__DIR__, 2) . '/bootstrap.php';
+require_once __DIR__ . '/reading_workflow.php'; // Phase 1: technician submit step before approval
 $_ENV['DB_DATABASE'] = $db;
 restore_error_handler();
 restore_exception_handler();

@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Core\BaseService;
 use App\Core\Decimal;
+use App\Core\Schema;
 use App\Core\ValidationException;
 use App\Repositories\AlertRepository;
 use App\Repositories\InspectionCaseRepository;
@@ -29,7 +30,7 @@ class AlertVerificationService extends BaseService
     }
 
     /** BQL: Đã review -> Cần kiểm tra lại, tạo case Đã giao cho 1 Kỹ thuật (BR-32). */
-    public function request(int $alertId, string $content, string $assignee, string $token): int
+    public function request(int $alertId, string $content, string $assignee, string $token, string $dueRaw = ''): int
     {
         $errors = [];
         $content = trim($content);
@@ -41,21 +42,30 @@ class AlertVerificationService extends BaseService
         if (!ctype_digit($assignee) || !$this->cases->isActiveTechnician((int) $assignee)) {
             $errors['assigned_to'][] = 'Vui lòng chọn Kỹ thuật đang hoạt động.';
         }
+        $dueAt = $this->parseDueAt($dueRaw, $errors);
+        // BA #7: yêu cầu kiểm tra TẠO MỚI không được đặt hạn trong quá khứ (sửa hạn việc đã có vẫn như cũ).
+        if ($dueAt !== null && $dueAt < date('Y-m-d H:i:00')) {
+            $errors['due_at'][] = 'Hạn xử lý không được ở quá khứ.';
+        }
         if ($errors !== []) {
             throw new ValidationException($errors);
         }
 
-        return $this->transaction($this->alerts, function () use ($alertId, $content, $assignee, $token): int {
+        return $this->transaction($this->alerts, function () use ($alertId, $content, $assignee, $token, $dueAt): int {
             $alert = $this->lock($alertId, $token);
             $to = AlertStateMachine::assert('request_verification', $alert['status']);
             if ($this->cases->openCaseOf($alertId, true) !== null) {
                 throw ValidationException::withMessage('Cảnh báo đã có yêu cầu kiểm tra đang mở.');
             }
-            $caseId = $this->cases->insertRow(['alert_id' => $alertId, 'content' => $content, 'assigned_to' => (int) $assignee, 'status' => 'da_giao', 'created_by' => $this->actorId()]);
+            $row = ['alert_id' => $alertId, 'content' => $content, 'assigned_to' => (int) $assignee, 'status' => 'da_giao', 'created_by' => $this->actorId()];
+            if (Schema::hasColumn('inspection_cases', 'due_at')) { // C-02: DB cũ chưa có cột hạn xử lý
+                $row['due_at'] = $dueAt;
+            }
+            $caseId = $this->cases->insertRow($row);
             $this->alerts->updateById($alertId, ['status' => $to]);
             $this->alerts->insertHistory($alertId, $alert['status'], $to, null, null, 'Yêu cầu kiểm tra #' . $caseId . ': ' . $content, $this->actorId());
             $this->audit('REQUEST_ALERT_VERIFICATION', 'alert', $alertId, ['status' => $alert['status']],
-                ['status' => $to, 'case_id' => $caseId, 'assigned_to' => (int) $assignee, 'content' => $content]);
+                ['status' => $to, 'case_id' => $caseId, 'assigned_to' => (int) $assignee, 'content' => $content, 'due_at' => $dueAt]);
             if (NoUsageConsumptionService::isJ16($alert)) {
                 $this->audit('REQUEST_TECH_VERIFICATION', 'alert', $alertId, null, ['case_id' => $caseId, 'assigned_to' => (int) $assignee, 'reason' => config('j16.tech_reason')]);
             }
@@ -65,6 +75,42 @@ class AlertVerificationService extends BaseService
     }
 
     /** Kỹ thuật được giao: case Đã giao -> Đã có kết quả (1 lần). Không đổi trạng thái cảnh báo (BQL kết luận). */
+    /** BQL updates or clears the due date of an open inspection task. */
+    public function updateDueAt(int $alertId, string $dueRaw): void
+    {
+        if (!Schema::hasColumn('inspection_cases', 'due_at')) { // C-02: DB cũ chưa có cột hạn xử lý
+            throw ValidationException::withMessage('Cơ sở dữ liệu chưa hỗ trợ hạn xử lý.');
+        }
+        $errors = [];
+        $dueAt = $this->parseDueAt($dueRaw, $errors);
+        if ($errors !== []) throw new ValidationException($errors);
+        $this->transaction($this->alerts, function () use ($alertId, $dueAt): void {
+            $alert = $this->alerts->findForUpdate($alertId);
+            if ($alert === null) throw ValidationException::withMessage(html_entity_decode('C&#7843;nh b&#225;o kh&#244;ng t&#7891;n t&#7841;i.', ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+            $case = $this->cases->openCaseOf($alertId, true);
+            if ($case === null || $case['status'] !== 'da_giao') {
+                throw ValidationException::withMessage(html_entity_decode('Ch&#7881; c&#243; th&#7875; c&#7853;p nh&#7853;t h&#7841;n cho nhi&#7879;m v&#7909; &#273;ang m&#7903;.', ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+            }
+            $old = $case['due_at'] ?? null;
+            if ((string)$old === (string)$dueAt) return;
+            $this->cases->updateById((int)$case['id'], ['due_at'=>$dueAt]);
+            $this->audit('UPDATE_INSPECTION_CASE_DUE', 'inspection_case', (int)$case['id'],
+                ['alert_id'=>$alertId,'due_at'=>$old], ['alert_id'=>$alertId,'due_at'=>$dueAt]);
+        });
+    }
+
+    private function parseDueAt(string $raw, array &$errors): ?string
+    {
+        $raw = trim($raw);
+        if ($raw === '') return null;
+        $tz = new \DateTimeZone((string)config('app.timezone', 'Asia/Ho_Chi_Minh'));
+        $date = \DateTimeImmutable::createFromFormat('!Y-m-d\\TH:i', $raw, $tz);
+        if (!$date || $date->format('Y-m-d\\TH:i') !== $raw) {
+            $errors['due_at'][] = html_entity_decode('H&#7841;n x&#7917; l&#253; kh&#244;ng h&#7907;p l&#7879;.', ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            return null;
+        }
+        return $date->format('Y-m-d H:i:s');
+    }
     public function submitResult(int $alertId, string $conclusion, string $recheckedRaw, string $note): void
     {
         $errors = [];

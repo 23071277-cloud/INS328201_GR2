@@ -60,11 +60,15 @@ class BillingPeriodController extends BaseController
 
     public function show(string $id): void
     {
-        $period = $this->service->detail($this->routeId($id)) ?? $this->notFound();
+        $meterStatus = (string) ($_GET['meter_status'] ?? 'all');
+        $period = $this->service->detail($this->routeId($id), $meterStatus) ?? $this->notFound();
 
         $closing = new PeriodClosingService();
         $periodId = (int) $period['id'];
         $billing = $closing->billingSummary($periodId);
+        $readiness = can('billing.view') && $period['status'] !== 'da_khoa'
+            ? $closing->lockReadiness($periodId)
+            : null;
 
         $this->view('periods.show', [
             'title' => 'Kỳ ' . $period['period_code'],
@@ -77,7 +81,8 @@ class BillingPeriodController extends BaseController
             // Gửi Zalo (ZNS): tình trạng theo kỳ - chỉ khi kỳ đã khoá, có quyền xem và bảng Zalo đã migrate
             'billZalo' => $period['status'] === 'da_khoa' && can('zalo_notifications.view') && (new \App\Services\ZaloNotificationService())->available()
                 ? (new \App\Services\PeriodBillZaloService())->counts($periodId) : null,
-            'blockers' => can('billing_periods.lock') && $period['status'] !== 'da_khoa' ? $closing->lockBlockers($periodId) : null,
+            'readiness' => $readiness,
+            'blockers' => $readiness['blockers'] ?? null,
             'form' => Flash::pullFormState(),
             // Payment module: cảnh báo mạnh trong hộp thoại Mở lại kỳ khi kỳ đã có thanh toán
             'paymentsRecorded' => $period['status'] === 'da_khoa' && can('billing_periods.reopen') ? (new \App\Services\PaymentStatusService())->recordedForPeriod($periodId) : null,

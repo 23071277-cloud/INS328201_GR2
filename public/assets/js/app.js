@@ -56,6 +56,11 @@ window.App = window.App || {
     var btn = event.target.closest ? event.target.closest('[data-nav-group-toggle]') : null;
     if (!btn) { return; }
     var group = btn.closest('[data-nav-group]');
+    var firstAllowedLink = group.querySelector('[data-group-target]');
+    if (firstAllowedLink) {
+      window.location.assign(firstAllowedLink.href);
+      return;
+    }
     var open = !group.classList.contains('is-open');
     group.classList.toggle('is-open', open);
     btn.setAttribute('aria-expanded', open ? 'true' : 'false');
@@ -199,9 +204,10 @@ window.App = window.App || {
     if (usageSelect) { usageSelect.addEventListener('change', syncUsage); syncUsage(); }
     if (utilitySelect) { utilitySelect.addEventListener('change', syncUnit); }
 
-    // STEP 8: xem trước CL = CSC − CSĐ (chỉ hiển thị; server tự tính lại khi lưu - BR-12).
+    // STEP 8: xem trước CL = CSC − CSĐ (chỉ hiển thị; server tự tính lại khi lưu - BR-12) + kiểm tra bất thường realtime.
     Array.prototype.forEach.call(document.querySelectorAll('[data-current-reading]'), function (input) {
       var preview = input.form ? input.form.querySelector('[data-consumption-preview]') : null;
+      var clientErr = document.getElementById('csc_client_error');
       function toCents(v) {
         v = String(v || '').replace(/\s/g, '');
         if (v.indexOf('.') === -1 && (v.match(/,/g) || []).length === 1) { v = v.replace(',', '.'); }
@@ -210,9 +216,38 @@ window.App = window.App || {
       function update() {
         if (!preview) { return; }
         var cur = toCents(input.value), prev = toCents(input.getAttribute('data-previous'));
-        if (cur === null || prev === null) { preview.value = ''; return; }
+        if (cur === null || prev === null) {
+          preview.value = '';
+          if (clientErr) { clientErr.hidden = true; clientErr.textContent = ''; }
+          return;
+        }
         var diff = cur - prev;
-        preview.value = diff < 0 ? App.tr('js.csc_invalid', 'CSC < CSĐ — không hợp lệ') : (diff / 100).toLocaleString('vi-VN');
+        if (diff < 0) {
+          preview.value = App.tr('js.csc_invalid', 'CSC < CSĐ — không hợp lệ');
+          preview.style.color = '#b42318';
+          if (clientErr) {
+            clientErr.hidden = false;
+            clientErr.style.color = '#b42318';
+            clientErr.textContent = App.tr('js.csc_lt_csd', 'Chỉ số mới nhỏ hơn chỉ số trước (CSC < CSĐ). Vui lòng kiểm tra lại.');
+          }
+        } else {
+          preview.value = (diff / 100).toLocaleString('vi-VN');
+          preview.style.color = '';
+          if (clientErr) {
+            if (diff === 0) {
+              clientErr.hidden = false;
+              clientErr.style.color = '#b54708';
+              clientErr.textContent = App.tr('js.csc_zero', 'Lưu ý: Tiêu thụ kỳ này bằng 0 (chỉ số không đổi).');
+            } else if (prev > 0 && diff > prev * 2) {
+              clientErr.hidden = false;
+              clientErr.style.color = '#b54708';
+              clientErr.textContent = App.tr('js.csc_spike', 'Lưu ý: Tiêu thụ tăng cao bất thường (gấp hơn 2 lần chỉ số trước).');
+            } else {
+              clientErr.hidden = true;
+              clientErr.textContent = '';
+            }
+          }
+        }
       }
       input.addEventListener('input', update);
       update();
@@ -391,7 +426,7 @@ App.register(function () {
   var form = panel.querySelector('[data-wl-form]');
   var csc = form ? form.querySelector('#current_reading') : null;
   var clientError = document.getElementById('csc_client_error');
-  var badgeClass = { chua_ghi: 'badge--danger', nhap: 'badge--warning', da_xac_nhan: 'badge--active' };
+  var badgeClass = { chua_ghi: 'badge--danger', draft: 'badge--muted', nhap: 'badge--warning', returned: 'badge--danger', da_xac_nhan: 'badge--active' };
   var currentId = 0;
   rows.forEach(function (r) { if (r.classList.contains('is-selected')) { currentId = parseInt(r.getAttribute('data-wl-row'), 10); } });
 
@@ -476,18 +511,31 @@ App.register(function () {
       var link = r.querySelector('.wl-row__link');
       if (link) { if (on) { link.setAttribute('aria-current', 'true'); } else { link.removeAttribute('aria-current'); } }
     });
-    ['apartment', 'code', 'utilityLabel', 'usageLabel', 'csd', 'unit', 'csdSource', 'blocked', 'csc', 'cl'].forEach(function (k) { setField(k, it[k] == null ? '' : String(it[k])); });
+    ['apartment', 'code', 'utilityLabel', 'usageLabel', 'csd', 'unit', 'csdSource', 'blocked', 'csc', 'cl', 'returnReason'].forEach(function (k) { setField(k, it[k] == null ? '' : String(it[k])); });
     setField('label', it.label ? it.label : '—');
+    var returnReason = panel.querySelector('[data-wl-field="returnReason"]');
+    if (returnReason) { returnReason.hidden = !it.returnReason; }
     var badge = panel.querySelector('[data-wl-field="stateBadge"]');
     if (badge) { badge.className = 'badge ' + (badgeClass[it.state] || ''); badge.hidden = false; }
     setField('stateBadge', it.stateLabel);
-    setField('savedMsg', it.state === 'da_xac_nhan' ? App.tr('worklist.saved_approved', 'Chỉ số đã được BQL duyệt.') : App.tr('worklist.saved_draft', 'Công tơ này đã có chỉ số Nháp trong kỳ — đang chờ BQL duyệt (mỗi công tơ chỉ có một chỉ số trong một kỳ).'));
+    setField('savedMsg', it.state === 'da_xac_nhan' ? App.tr('worklist.saved_approved', 'Chỉ số đã được BQL duyệt.') : (it.state === 'returned' ? 'Chỉ số đã được trả lại để chỉnh sửa.' : (it.state === 'draft' ? 'Chỉ số đã lưu Nháp, chưa gửi BQL duyệt.' : App.tr('worklist.saved_draft', 'Chỉ số đang chờ BQL duyệt.'))));
     var detail = panel.querySelector('[data-wl-link="detail"]'), edit = panel.querySelector('[data-wl-link="edit"]');
+    var submitReading = panel.querySelector('[data-wl-submit]');
     if (it.readingId) {
       if (detail) { detail.href = detail.href.replace(/\/readings\/\d+$/, '/readings/' + it.readingId); }
-      if (edit) { edit.href = edit.href.replace(/\/readings\/\d+\/edit$/, '/readings/' + it.readingId + '/edit'); }
+      if (edit) {
+        edit.href = edit.href.replace(/\/readings\/\d+\/edit$/, '/readings/' + it.readingId + '/edit');
+        edit.hidden = !it.canEdit;
+        edit.textContent = it.state === 'returned' ? App.tr('js.wl_edit_returned', 'Sửa chỉ số trả lại') : App.tr('worklist.edit_draft', 'Sửa nháp');
+      }
+      if (submitReading) {
+        submitReading.action = submitReading.action.replace(/\/readings\/\d+\/submit$/, '/readings/' + it.readingId + '/submit');
+        var version = submitReading.querySelector('[name="version_token"]');
+        if (version) { version.value = it.versionToken || ''; }
+      }
     }
-    show(edit, it.state === 'nhap');
+    show(edit, !!it.canEdit);
+    show(submitReading, it.state === 'draft');
 
     var locked = section('locked');
     var canEnter = !!form && it.state === 'chua_ghi' && !it.blocked;
@@ -596,6 +644,11 @@ App.register(function () {
         badge.title = fresh.title;
       }
     });
+    var currentNotice = document.querySelector('[data-notification-bell]');
+    var freshNotice = doc.querySelector('[data-notification-bell]');
+    if (currentNotice && freshNotice) {
+      currentNotice.innerHTML = freshNotice.innerHTML;
+    }
   }
 
   function swap(html, url, samePage) {
@@ -717,6 +770,39 @@ App.register(function () {
   var alertText = alertBox ? alertBox.querySelector('[data-login-alert-text]') : null;
   var submit = form.querySelector('[data-login-submit]');
   var submitText = form.querySelector('[data-login-submit-text]');
+  var flow = document.querySelector('[data-login-flow]');
+  var roleStep = flow ? flow.querySelector('[data-role-step]') : null;
+  var formStep = flow ? flow.querySelector('[data-form-step]') : null;
+  var roleInput = form.querySelector('[data-selected-role]');
+  var roleNameNodes = flow ? flow.querySelectorAll('[data-selected-role-name], [data-role-chip]') : [];
+  var changeRole = flow ? flow.querySelector('[data-change-role]') : null;
+
+  function chooseRole(code, name) {
+    roleInput.value = code;
+    Array.prototype.forEach.call(roleNameNodes, function (node) { node.textContent = name; });
+    roleStep.hidden = true;
+    formStep.hidden = false;
+    if (pwd) { pwd.value = ''; }
+    user.focus();
+  }
+
+  if (flow && roleStep && formStep && roleInput) {
+    Array.prototype.forEach.call(flow.querySelectorAll('[data-role-choice]'), function (choice) {
+      choice.addEventListener('click', function () {
+        chooseRole(choice.getAttribute('data-role-choice'), choice.getAttribute('data-role-name'));
+      });
+    });
+    if (changeRole) {
+      changeRole.addEventListener('click', function () {
+        if (pwd) { pwd.value = ''; pwd.type = 'password'; }
+        roleInput.value = '';
+        formStep.hidden = true;
+        roleStep.hidden = false;
+        var firstRole = roleStep.querySelector('[data-role-choice]');
+        if (firstRole) { firstRole.focus(); }
+      });
+    }
+  }
 
   if (toggle && pwd) {
     toggle.hidden = false;
@@ -755,7 +841,7 @@ App.register(function () {
     if (!window.fetch || !window.DOMParser || !window.FormData) { loading(true); return; }
     event.preventDefault();
     if (submit.disabled) { return; }
-    if (user.value.trim() === '' || pwd.value === '') {
+    if (!roleInput || roleInput.value === '' || user.value.trim() === '' || pwd.value === '') {
       showError(App.tr('js.login_required', 'Vui lòng nhập tên đăng nhập và mật khẩu.'));
       (user.value.trim() === '' ? user : pwd).focus();
       return;
@@ -812,24 +898,22 @@ App.register(function () {
 });
 
 
-// Cỡ chữ A / A+ / A++ (lưu theo từng máy; html[data-text] do <head> áp dụng trước khi vẽ để không bị nhấp nháy).
+/* Tooltip cho biểu đồ cột (svg.chart .chart-col) */
 (function () {
-  'use strict';
-  var root = document.documentElement;
-  function current() { var s = root.getAttribute('data-text'); return s === 'lg' || s === 'xl' ? s : 'sm'; }
-  function paint() {
-    var cur = current();
-    Array.prototype.forEach.call(document.querySelectorAll('.text-size button'), function (b) {
-      b.setAttribute('aria-pressed', b.getAttribute('data-size') === cur ? 'true' : 'false');
-    });
-  }
-  document.addEventListener('click', function (event) {
-    var btn = event.target.closest ? event.target.closest('.text-size button') : null;
-    if (!btn) { return; }
-    var size = btn.getAttribute('data-size');
-    if (size === 'sm') { root.removeAttribute('data-text'); } else { root.setAttribute('data-text', size); }
-    try { localStorage.setItem('dssTextSize', size); } catch (e) { /* trình duyệt chặn lưu: vẫn đổi được trong phiên */ }
-    paint();
-  });
-  paint();
+    var tip = null;
+    function show(col) {
+        var svg = col.ownerSVGElement; if (!svg || !col.dataset.label) return;
+        var wrap = svg.parentNode; if (!wrap.classList.contains('chart-wrap')) { var w = document.createElement('div'); w.className = 'chart-wrap'; svg.parentNode.insertBefore(w, svg); w.appendChild(svg); wrap = w; }
+        if (!tip || tip.parentNode !== wrap) { tip = document.createElement('div'); tip.className = 'chart-tip'; tip.setAttribute('role', 'status'); wrap.appendChild(tip); }
+        var d = col.dataset.delta ? '<span class="' + col.dataset.dir + '">' + (col.dataset.dir === 'up' ? '▲ ' : col.dataset.dir === 'down' ? '▼ ' : '') + App.tr('js.chart_vs_prev', ':delta so với kỳ trước', { delta: col.dataset.delta }) + '</span>' : '<span class="eq">' + App.tr('js.chart_first', 'Kỳ đầu / chưa có kỳ trước') + '</span>';
+        tip.innerHTML = App.tr('js.chart_period', 'Kỳ :label', { label: col.dataset.label }) + '<b>' + col.dataset.value + '</b>' + d;
+        var bar = col.querySelector('.chart-bar').getBoundingClientRect(), wr = wrap.getBoundingClientRect();
+        tip.style.left = (bar.left - wr.left + bar.width / 2) + 'px';
+        tip.style.top = (bar.top - wr.top - 8) + 'px';
+        tip.classList.add('is-on');
+    }
+    function hide() { if (tip) tip.classList.remove('is-on'); }
+    document.addEventListener('mouseover', function (e) { var c = e.target.closest && e.target.closest('.chart-col'); if (c) show(c); else hide(); });
+    document.addEventListener('focusin', function (e) { var c = e.target.closest && e.target.closest('.chart-col'); if (c) show(c); });
+    document.addEventListener('focusout', hide);
 })();

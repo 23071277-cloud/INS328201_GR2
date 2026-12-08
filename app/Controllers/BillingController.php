@@ -11,6 +11,7 @@ use App\Core\ValidationException;
 use App\Services\BillingCalculationService;
 use App\Services\BillingConfirmationService;
 use App\Services\BillingPeriodService;
+use App\Services\PeriodBillEmailService;
 use App\Services\PeriodClosingService;
 
 /**
@@ -35,13 +36,21 @@ class BillingController extends BaseController
     public function index(string $id): void
     {
         $period = $this->periods->find($this->routeId($id)) ?? $this->notFound();
+        $periodId = (int) $period['id'];
+        $billEmail = $period['status'] === 'da_khoa' && can('email_notifications.view')
+            ? (new PeriodBillEmailService())->report($periodId)['count']
+            : null;
+        $readiness = can('billing.view') && $period['status'] !== 'da_khoa'
+            ? (new PeriodClosingService())->lockReadiness($periodId)
+            : null;
 
         $this->view('billing.index', [
             'title' => 'Tính phí — kỳ ' . $period['period_code'],
             'period' => $period,
-            'rows' => $this->calculation->overview((int) $period['id']),
-            'blockers' => can('billing_periods.lock') && $period['status'] !== 'da_khoa'
-                ? (new PeriodClosingService())->lockBlockers((int) $period['id']) : null,
+            'rows' => $this->calculation->overview($periodId),
+            'readiness' => $readiness,
+            'blockers' => $readiness['blockers'] ?? null,
+            'billEmail' => $billEmail,
         ]);
     }
 

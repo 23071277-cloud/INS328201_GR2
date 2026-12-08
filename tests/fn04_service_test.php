@@ -15,6 +15,7 @@ if ($testDb === '' || $testDb === 'energy_dss') {
 }
 
 require dirname(__DIR__) . '/bootstrap.php';
+require_once __DIR__ . '/support/reading_workflow.php'; // Phase 1: meter registration date + technician submit step
 $_ENV['DB_DATABASE'] = $testDb;
 restore_error_handler();
 restore_exception_handler();
@@ -145,12 +146,13 @@ function upload(int $periodId, string $path, string $name = 'chi_so.xlsx'): int
 
 $periods = new BillingPeriodService();
 $readings = new MeterReadingService();
-$approvals = new ReadingApprovalService();
+$approvals = new SubmittingReadingApprovalService();
 $imports = new ReadingImportService();
-$meters = new MeterService();
+$meters = testMeterService();
 $apartments = new ApartmentService();
 $P1 = 1;
 $P2 = 2;
+$pdo->prepare('DELETE FROM meter_readings WHERE billing_period_id = ?')->execute([$P2]);
 
 // ================================================================== PERIOD (FN-04.01)
 $G = 'PERIOD';
@@ -194,12 +196,13 @@ expectError($G, 'trống -> VAL-04.01', 'current_reading', fn () => $readings->c
 expectError($G, '3 chữ số thập phân -> VAL-04.01', 'current_reading', fn () => $readings->create($P2, 3, ['current_reading' => '700.123']));
 expectError($G, 'malformed array input (Request trả null) -> VAL-04.01', 'current_reading', fn () => $readings->create($P2, 3, ['current_reading' => null]));
 expectError($G, 'duplicate (BT1-DIEN đã có trong kỳ) -> VAL-04.03', '_', fn () => $readings->create($P2, 1, ['current_reading' => '1400']), 'Đã có chỉ số');
-expectError($G, 'inactive meter (CC2306-NUOC) -> VAL-04.05', '_', fn () => $readings->create($P2, 8, ['current_reading' => '1']), 'không còn hoạt động');
+// Phase 1: từ 27/10/2026 điều kiện thuộc kỳ (meterEligible) được kiểm tra trước, nên thông báo là "chưa đủ điều kiện"; kết quả vẫn là từ chối.
+expectError($G, 'inactive meter (CC2306-NUOC) -> VAL-04.05', '_', fn () => $readings->create($P2, 8, ['current_reading' => '1']), 'chưa đủ điều kiện');
 $pdo->exec("UPDATE apartments SET status = 'ngung' WHERE id = 4");
-expectError($G, 'inactive apartment (CC-2306) -> VAL-04.05', '_', fn () => $readings->create($P2, 7, ['current_reading' => '1']), 'không còn hoạt động');
+expectError($G, 'inactive apartment (CC-2306) -> VAL-04.05', '_', fn () => $readings->create($P2, 7, ['current_reading' => '1']), 'chưa đủ điều kiện');
 $pdo->exec("UPDATE apartments SET status = 'hoat_dong' WHERE id = 4");
 expectError($G, 'locked period (06/2024) -> VAL-04.04', '_', fn () => $readings->create($P1, 5, ['current_reading' => '999']), 'Kỳ đã khóa');
-expectError($G, 'B7: kỳ trước còn Nháp -> chưa xác định CSĐ (BLOCKED, không lưu)', '_', fn () => $readings->create($P3, 1, ['current_reading' => '1400']), 'B7');
+expectError($G, 'B7: kỳ trước còn Nháp -> chưa xác định CSĐ (BLOCKED, không lưu)', '_', fn () => $readings->create($P3, 1, ['current_reading' => '1400']), 'chưa được BQL xác nhận');
 expectOk($G, 'dấu phẩy thập phân "70,5" (CC2305-NUOC 62)', fn () => $readings->create($P2, 6, ['current_reading' => '70,5']));
 check($G, 'CL 70,5 − 62 = 8.50 (tính bằng xu, không sai số float)', readingOf($pdo, 6, $P2)['consumption'] === '8.50');
 $out = race($testDb, [[KT, 'ky_thuat', 'manual', $P2, 5, '500'], [KT, 'ky_thuat', 'manual', $P2, 5, '510']]);
@@ -237,6 +240,7 @@ check($G, 'approve Draft -> Đã xác nhận, confirmed_by BQL, audit APPROVE_ME
 $res = $approvals->approve($P2, [$rd1['id'] => $readings->find((int) $rd1['id'])['version_token']]);
 check($G, 'approve already Confirmed -> bỏ qua "Đã được duyệt"', $res['approved'] === [] && str_contains((string) ($res['skipped'][$rd1['id']] ?? ''), 'Đã được duyệt'));
 $rd6 = $readings->find((int) readingOf($pdo, 6, $P2)['id']);
+submitDraftReadings([(int) $rd6['id']]); // Phase 1: Kỹ thuật gửi duyệt trước khi 2 BQL cùng duyệt
 $out = race($testDb, [[BQL, 'bql', 'approve', $P2, $rd6['id'], $rd6['version_token']], [BQL, 'bql', 'approve', $P2, $rd6['id'], $rd6['version_token']]]);
 check($G, 'concurrent approval cùng chỉ số: 1 duyệt, 1 bỏ qua; 1 audit', count(array_filter($out, static fn ($o) => $o['ok'])) === 1
     && auditCount($pdo, 'APPROVE_METER_READING', 'meter_reading', (int) $rd6['id']) === 1, json_encode($out, JSON_UNESCAPED_UNICODE));
@@ -254,11 +258,14 @@ $res = $approvals->approve($P2, [
     $rd2['id'] => $r2['version_token'],                                // token cũ
 ]);
 check($G, 'batch approval partial conflict: duyệt 1, bỏ qua 2 kèm lý do', $res['approved'] === [(int) $rd5['id']] && count($res['skipped']) === 2);
-expectError($G, 'approve trong kỳ đã khóa -> từ chối', '_', fn () => $approvals->approve($P1, [1 => 'x']), 'Kỳ đã khóa');
+expectError($G, 'approve trong kỳ đã khóa -> từ chối', '_', fn () => $approvals->approve($P1, [1 => 'x']), 'không ở trạng thái cho phép duyệt');
 
 $G = 'EDIT';
 actAs(KT, 'ky_thuat');
 $rd1 = $readings->find((int) $rd1['id']);
+// Phase 1: quy tắc hiện hành - chỉ BQL được điều chỉnh chỉ số đã duyệt
+expectError($G, 'Kỹ thuật sửa chỉ số Đã xác nhận -> từ chối', '_', fn () => $readings->update((int) $rd1['id'], ['current_reading' => '1350', 'note' => 'x', 'version_token' => $rd1['version_token']]), 'Chỉ BQL');
+actAs(BQL, 'bql');
 expectOk($G, 'sửa chỉ số Đã xác nhận', fn () => $readings->update((int) $rd1['id'], ['current_reading' => '1350', 'note' => 'BQL yêu cầu đọc lại', 'version_token' => $rd1['version_token']]));
 $row = readingOf($pdo, 1, $P2);
 check($G, 'Đã xác nhận -> về Nháp, xóa người/thời điểm duyệt (BR-41 [ĐX], ASSUMPTION J-13)', $row['status'] === 'nhap' && $row['confirmed_by'] === null && $row['confirmed_at'] === null && $row['consumption'] === '7.00');
@@ -329,7 +336,7 @@ check($G, 'CSĐ trong file khác CSĐ hệ thống -> lỗi [ASSUMPTION J-12]', 
 check($G, 'import_errors ghi lỗi theo dòng', (int) q($pdo, 'SELECT COUNT(*) FROM import_errors WHERE import_batch_id = ?', [$b2]) >= 6);
 check($G, 'control total mismatch -> cảnh báo MISMATCH (không chặn khi upload)', $pv['analysis']['control']['status'] === 'mismatch'
     && $pv['analysis']['control']['details']['electricity_consumption']['difference'] != 0);
-expectError($G, 'mismatch: xác nhận khi chưa tick đã xem chênh lệch -> từ chối (VAL-04.14)', '_', fn () => $imports->confirm($b2, false), 'VAL-04.14');
+expectError($G, 'mismatch: xác nhận khi chưa tick đã xem chênh lệch -> từ chối (VAL-04.14)', '_', fn () => $imports->confirm($b2, false), 'tick xác nhận trước khi lưu');
 $res = expectOk($G, 'mismatch: xác nhận có tick -> lưu từng phần (ASSUMPTION A-06/J-12)', fn () => $imports->confirm($b2, true));
 check($G, 'lưu từng phần: chỉ 2 chỉ số của dòng hợp lệ (IMP3 điện + nước), 6 dòng lỗi bỏ qua', ($res['saved'] ?? 0) === 2 && ($res['skipped'] ?? 0) === 6
     && (int) q($pdo, 'SELECT COUNT(*) FROM meter_readings WHERE import_batch_id = ?', [$b2]) === 2);

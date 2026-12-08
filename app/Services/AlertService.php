@@ -54,10 +54,10 @@ class AlertService extends BaseService
         if (NoUsageConsumptionService::isJ16($alert)) {
             return $this->j16Detail($alert);
         }
-        $snapshotLog = (new AuditLogRepository())->latestForEntity('alert', (string) $id, ['CREATE_ALERT_AUTO']);
+        $snapshotLog = (new AuditLogRepository())->latestForEntity('alert', (string) $id, ['CREATE_ALERT_AUTO', 'CREATE_BUILDING_ALERT_AUTO']);
         $snapshot = $snapshotLog !== null ? json_decode((string) $snapshotLog['new_value'], true) : null;
-        $scopeType = $alert['meter_id'] !== null ? 'meter' : 'apartment';
-        $scopeId = (int) ($alert['meter_id'] ?? $alert['apartment_id']);
+        $scopeType = $alert['meter_id'] !== null ? 'meter' : (!empty($alert['building_id']) ? 'building' : 'apartment');
+        $scopeId = (int) ($alert['meter_id'] ?? $alert['building_id'] ?? $alert['apartment_id']);
         $reading = $alert['meter_id'] !== null ? (new MeterReadingRepository())->findByMeterPeriod((int) $alert['meter_id'], (int) $alert['billing_period_id']) : null;
         if ($reading !== null) {
             $reading['version_token'] = MeterReadingService::versionToken($reading);

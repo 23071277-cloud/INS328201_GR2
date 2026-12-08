@@ -422,10 +422,12 @@ class EmailNotificationService extends BaseService
             ['Tiền nước (' . format_decimal($c['water_consumption']) . ' ' . $units['nuoc'] . ')', money_vnd($c['water_amount'])],
             ['Phí dịch vụ', money_vnd($c['service_fee_amount'])],
             ['Bảo hiểm cháy nổ', money_vnd($c['fire_insurance_amount'])],
-            ['Phí gửi xe', money_vnd($c['parking_fee_amount'])],
-            ['Tổng phát sinh', money_vnd($c['total_arising'])],
-            ['Còn nợ tháng trước', money_vnd($c['old_debt_amount'])],
         ];
+        if (MoneyCalculator::fromDb($c['parking_fee_amount']) > 0) {
+            $rows[] = ['Phí gửi xe', money_vnd($c['parking_fee_amount'])];
+        }
+        $rows[] = ['Tổng phát sinh', money_vnd($c['total_arising'])];
+        $rows[] = ['Còn nợ tháng trước', money_vnd($c['old_debt_amount'])];
         $period = 'Kỳ ' . $c['period_code'] . ' (' . format_date($c['start_date']) . ' – ' . format_date($c['end_date']) . ')';
         $data = ['name' => $recipientName, 'apartment' => $apartment, 'period' => $period, 'rows' => $rows,
             'total' => money_vnd($c['total_due']), 'pay' => config('payment'), 'qr_src' => 'cid:' . config('payment.qr_cid'), 'header_src' => 'cid:header-visual',

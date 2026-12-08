@@ -154,8 +154,11 @@ class BillingCalculationService extends BaseService
             if ($period === null) {
                 throw ValidationException::withMessage('Kỳ không tồn tại.');
             }
-            if ($period['status'] === 'da_khoa') {
-                throw ValidationException::withMessage("Kỳ {$period['period_code']} đã khóa — không thể tính/tính lại phí. BQL mở lại kỳ trước.");
+            if (!BillingPeriodRepository::acceptsReadings($period)) {
+                $message = $period['status'] === 'da_khoa'
+                    ? "Kỳ {$period['period_code']} đã khóa — không thể tính/tính lại phí. BQL mở lại kỳ trước."
+                    : "Kỳ {$period['period_code']} không ở trạng thái cho phép tính phí.";
+                throw ValidationException::withMessage($message);
             }
             $apartment = $this->billableApartment($periodId, $apartmentId);
             $existing = $this->charges->findByApartmentPeriod($apartmentId, $periodId, true);
@@ -219,8 +222,11 @@ class BillingCalculationService extends BaseService
         if ($period === null) {
             throw ValidationException::withMessage('Kỳ không tồn tại.');
         }
-        if ($period['status'] === 'da_khoa') {
-            throw ValidationException::withMessage("Kỳ {$period['period_code']} đã khóa — không thể tính phí.");
+        if (!BillingPeriodRepository::acceptsReadings($period)) {
+            $message = $period['status'] === 'da_khoa'
+                ? "Kỳ {$period['period_code']} đã khóa — không thể tính phí."
+                : "Kỳ {$period['period_code']} không ở trạng thái cho phép tính phí.";
+            throw ValidationException::withMessage($message);
         }
 
         $targets = $apartmentId !== null ? [$apartmentId] : array_map('intval', array_column($this->charges->billableApartments($periodId), 'id'));
@@ -259,7 +265,7 @@ class BillingCalculationService extends BaseService
      */
     public function consistency(array $period, array $charge): array
     {
-        if ($period['status'] === 'da_khoa') {
+        if (!BillingPeriodRepository::acceptsReadings($period)) {
             return ['state' => 'locked', 'reasons' => [], 'result' => null];
         }
         $apartment = $this->apartments->find((int) $charge['apartment_id']);
@@ -288,7 +294,7 @@ class BillingCalculationService extends BaseService
         foreach ($this->charges->billableApartments($periodId) as $apartment) {
             $charge = $charges[(int) $apartment['id']] ?? null;
             if ($charge === null) {
-                $result = $period['status'] === 'da_khoa' ? null : $this->compute($period, $apartment, 0);
+                $result = BillingPeriodRepository::acceptsReadings($period) ? $this->compute($period, $apartment, 0) : null;
                 $rows[] = [
                     'apartment' => $apartment, 'charge' => null,
                     'state' => $result === null ? 'missing' : ($result['ok'] ? 'not_calculated' : 'error'),

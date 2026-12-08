@@ -43,24 +43,115 @@ class BillingPeriodService extends BaseService
         return $this->periods->options();
     }
 
+    /** Legacy default used by import entry: latest open period, or latest period if all are locked. */
+    public function openOrLatestPeriod(): ?array
+    {
+        $all = $this->periods->options();
+        foreach ($all as $p) {
+            if (in_array(($p['status'] ?? ''), ['mo', 'mo_lai'], true)) {
+                return $p;
+            }
+        }
+
+        return $all[0] ?? null;
+    }
+
+    /** Selected eligible open period first; otherwise the latest eligible open period. */
+    public function approvalNavigationPeriod(?int $preferredId = null): ?array
+    {
+        if ($preferredId !== null && $preferredId > 0) {
+            $preferred = $this->periods->findDetailed($preferredId);
+            if ($preferred !== null && BillingPeriodRepository::acceptsReadings($preferred)) {
+                return $preferred;
+            }
+        }
+
+        foreach ($this->periods->options() as $period) {
+            if (BillingPeriodRepository::acceptsReadings($period)) {
+                return $period;
+            }
+        }
+
+        return null;
+    }
+
+    /** Period choices for the no-open-period approval landing page. */
+    public function approvalPeriodChoices(): array
+    {
+        $periods = $this->periods->options();
+        $open = array_values(array_filter($periods, static fn (array $period): bool => BillingPeriodRepository::acceptsReadings($period)));
+        $historical = array_values(array_filter($periods, static fn (array $period): bool => !BillingPeriodRepository::acceptsReadings($period)));
+
+        return ['open' => $open, 'historical' => $historical];
+    }
+
     public function find(int $id): ?array
     {
         return $this->periods->findDetailed($id);
     }
 
-    public function detail(int $id): ?array
+    public function detail(int $id, string $meterStatus = 'all'): ?array
     {
         $period = $this->periods->findDetailed($id);
         if ($period === null) {
             return null;
         }
-        $period['stats'] = $this->periods->stats($id);
-        $period['pending'] = $this->periods->pendingMeters($id);
-        $period['active_meters'] = $this->periods->activeMeters($id); // UI: danh sách công tơ đang hoạt động + trạng thái chỉ số (chỉ đọc)
+        $meterStatus = in_array($meterStatus, ['all', 'missing', 'draft', 'pending', 'returned', 'confirmed'], true) ? $meterStatus : 'all';
+        $historical = $period['status'] !== 'mo';
+        $evidence = $historical
+            ? $this->periods->lockedEligibilityEvidence($id)
+            : ['verified' => true, 'source' => 'effective_from', 'captured_at' => null, 'reason' => null];
+        $meters = $historical ? $this->periods->historicalMeters($id) : $this->periods->activeMeters($id);
+        foreach ($meters as &$meter) {
+            $meter['reading_state'] = $this->readingState($meter);
+        }
+        unset($meter);
+        $period['stats'] = [
+            'active_meters' => $evidence['verified'] ? count($meters) : null,
+            'entered' => count(array_filter($meters, static fn (array $m): bool => $m['reading_id'] !== null)),
+            'draft' => count(array_filter($meters, static fn (array $m): bool => $m['reading_state'] === 'pending')),
+            'unsubmitted' => count(array_filter($meters, static fn (array $m): bool => $m['reading_state'] === 'draft')),
+            'returned' => count(array_filter($meters, static fn (array $m): bool => $m['reading_state'] === 'returned')),
+            'confirmed' => count(array_filter($meters, static fn (array $m): bool => $m['reading_status'] === 'da_xac_nhan')),
+            'pending' => $evidence['verified'] ? count(array_filter($meters, static fn (array $m): bool => $m['reading_id'] === null)) : null,
+        ];
+        $period['pending'] = array_values(array_filter($meters, static fn (array $m): bool => $m['reading_id'] === null));
+        $period['active_meters'] = array_values(array_filter($meters, static function (array $m) use ($meterStatus): bool {
+            return match ($meterStatus) {
+                'missing' => $m['reading_id'] === null,
+                'draft' => $m['reading_state'] === 'draft',
+                'pending' => $m['reading_state'] === 'pending',
+                'returned' => $m['reading_state'] === 'returned',
+                'confirmed' => $m['reading_status'] === 'da_xac_nhan',
+                default => true,
+            };
+        }));
+        $period['meter_total'] = count($meters);
+        $period['meter_status_filter'] = $meterStatus;
+        $period['eligibility_evidence'] = $evidence;
         $period['imports'] = (new ImportBatchRepository())->listByPeriod($id);
         $period['previous'] = $this->periods->previousOf((string) $period['start_date']);
 
         return $period;
+    }
+
+    private function readingState(array $meter): string
+    {
+        if ($meter['reading_id'] === null) {
+            return 'missing';
+        }
+        if ($meter['reading_status'] === 'da_xac_nhan') {
+            return 'confirmed';
+        }
+        if (($meter['workflow_action'] ?? '') === 'RETURN_METER_READING') {
+            return 'returned';
+        }
+        $workflow = json_decode((string) ($meter['workflow_value'] ?? ''), true);
+        if (is_array($workflow) && ($workflow['workflow_state'] ?? '') === 'draft') {
+            return 'draft';
+        }
+
+        return 'pending';
     }
 
     /** Giá trị mặc định cho form: tháng kế tiếp kỳ mới nhất (hoặc tháng hiện tại). */

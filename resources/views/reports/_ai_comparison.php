@@ -1,0 +1,8 @@
+<?php if(!empty($aiReport['snapshot'])):$snap=$aiReport['snapshot'];$alertsAccess=(bool)($snap['alerts_access']??can('alerts.view')); ?>
+<section class='hv-ai-extra' data-ai-extra>
+ <div class='hv-ai-grid'>
+ <?php foreach($snap['comparison']as$utility=>$comparison):$utilityLabel=$utility==='dien'?'điện':'nước';$coverage=$snap['coverage'][$utility]??['complete'=>0,'total'=>0]; ?><article class='hv-ai-chart hv-ai-ranking'><h3>Tối đa <?= (int)$comparison['top_n'] ?> <?= e($comparison['dimension']==='zone'?'khu':'căn') ?> theo <?= e($utility==='dien'?'kWh':'m³') ?></h3><?php $max=max(array_column($comparison['items'],'value_cents')?:[0]);foreach($comparison['items']as$item): ?><div class='hv-ai-rank'><span><?= e($item['label']) ?></span><i><b style='width:<?= $max>0?(int)round(100*$item['value_cents']/$max):0 ?>%'></b></i><strong><?= e(format_decimal(\App\Core\Decimal::fromCents((int)$item['value_cents']))) ?></strong></div><?php endforeach; ?><?php if((int)$comparison['excluded']>0): ?><p>Loại <?= (int)$comparison['excluded'] ?> căn trong phạm vi vì không có sản lượng <?= e($utilityLabel) ?> hợp lệ để xếp hạng.<?php if((int)$coverage['complete']===(int)$coverage['total']): ?> Chỉ báo độ bao phủ của snapshot lịch sử phản ánh bản ghi đã xác nhận, không đồng nghĩa mọi căn có dữ liệu xếp hạng cho tiện ích này.<?php endif; ?> Xếp hạng không đồng nghĩa bất thường.</p><?php else: ?><p>Tất cả căn có sản lượng <?= e($utilityLabel) ?> hợp lệ đều đã được đưa vào xếp hạng. Xếp hạng không đồng nghĩa bất thường.</p><?php endif; ?></article><?php endforeach; ?>
+ </div>
+ <?php /* Cảnh báo đang mở: hiển thị ở thẻ tổng quan phía trên (hv-ov-alerts). */ ?>
+</section>
+<?php endif; ?>

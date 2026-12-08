@@ -16,6 +16,7 @@ if ($testDb === '' || $testDb === 'energy_dss') {
 }
 
 require dirname(__DIR__) . '/bootstrap.php';
+require_once __DIR__ . '/support/reading_workflow.php'; // Phase 1: meter registration date + technician submit step
 $_ENV['DB_DATABASE'] = $testDb;
 restore_error_handler();
 restore_exception_handler();
@@ -93,6 +94,7 @@ $dash = new DashboardService();
 $report = new UtilityReportService();
 $f = static fn (array $o = []) => array_merge(['period_id' => '', 'building_id' => '', 'zone_id' => '', 'utility_type' => ''], $o);
 $rf = static fn (array $o = []) => array_merge(['period_id' => '', 'building_id' => '', 'zone_id' => '', 'apartment' => '', 'utility_type' => ''], $o);
+$pdo->prepare('DELETE FROM meter_readings WHERE billing_period_id = ?')->execute([JUL]);
 
 // =========================================================== NO DATA (trước fixture kỳ 08)
 $G = 'DASHBOARD';
@@ -104,7 +106,20 @@ check($G, 'kỳ chưa có dữ liệu (08/2024): không lỗi, has_data = false,
 check($G, '… biểu đồ SVG: không có điểm / toàn kỳ thiếu dữ liệu → "Chưa có dữ liệu cho kỳ đã chọn."; kỳ thiếu xen kẽ → "chưa đủ" (không vẽ cột 0)', str_contains(svg_bars([], 'kWh', 't'), 'Chưa có dữ liệu cho kỳ đã chọn.')
     && str_contains(svg_bars(['08/2024' => null], 'kWh', 't'), 'Chưa có dữ liệu cho kỳ đã chọn.') && str_contains(svg_bars(['07/2024' => 5.0, '08/2024' => null], 'kWh', 't'), 'chưa đủ'));
 $d = $dash->build($f(), user(BQL, 'bql'));
-check($G, 'không chọn kỳ → kỳ gần nhất có chỉ số Đã xác nhận (06/2024), ghi rõ', ($d['period']['period_code'] ?? '') === '06/2024' && $d['defaulted'] === true);
+// Phase 1: quy tắc hiện hành (DashboardService::latestDefaultPeriod) - không chọn kỳ → kỳ đang Mở mới nhất, nếu không có thì kỳ mới nhất
+check($G, 'không chọn kỳ → kỳ đang Mở mới nhất (08/2024), ghi rõ là mặc định', ($d['period']['period_code'] ?? '') === (($dash->latestDefaultPeriod()['period_code']) ?? '') && ($d['period']['period_code'] ?? '') === '08/2024' && $d['defaulted'] === true);
+$futureStart = (new DateTimeImmutable('first day of next month'))->modify('+1 month');
+$pdo->prepare('INSERT INTO billing_periods (period_code, start_date, end_date, status) VALUES (?, ?, ?, ?)')
+    ->execute([$futureStart->format('m/Y'), $futureStart->format('Y-m-01'), $futureStart->modify('last day of this month')->format('Y-m-d'), 'mo']);
+$futurePeriodId = (int) $pdo->lastInsertId();
+$periodOptions = $dash->filterOptions(null)['periods'];
+$futureDashboard = $dash->build($f(['period_id' => (string) $futurePeriodId]), user(BQL, 'bql'));
+// Phase 1: Dashboard hiện cho chọn mọi kỳ, kể cả kỳ tương lai, và đánh dấu thời điểm của kỳ (period_context.timing)
+check($G, 'bộ lọc kỳ có kỳ tương lai; dashboard kỳ đó đánh dấu "future"', in_array($futurePeriodId, array_map('intval', array_column($periodOptions, 'id')), true) && ($futureDashboard['period_context']['timing'] ?? '') === 'future');
+check($G, 'truy cập trực tiếp kỳ tương lai → hiển thị đúng kỳ đó (không tự chuyển), chưa có dữ liệu', $futureDashboard['defaulted'] === false
+    && (int) ($futureDashboard['period']['id'] ?? 0) === $futurePeriodId && $futureDashboard['has_data'] === false);
+$pdo->prepare('DELETE FROM billing_periods WHERE id = ?')->execute([$futurePeriodId]);
+$d = $dash->build($f(['period_id' => (string) JUN]), user(BQL, 'bql')); // Phase 1: chọn rõ kỳ 06/2024 vì kỳ mặc định đã đổi
 check($G, 'một kỳ (06/2024 đã khóa): điện 643 kWh, nước 58 m³ — tách riêng, không cộng', $d['consumption']['dien']['current_value'] === '643.00' && $d['consumption']['nuoc']['current_value'] === '58.00'
     && !isset($d['consumption']['tong']));
 check($G, 'chi phí chính thức (kỳ khóa) = Σ bản tính FN-05: điện gồm VAT 1.816.452 + nước 1.075.260; tổng phát sinh 4.773.552', $d['cost']['official'] === true
@@ -113,13 +128,13 @@ $d = $dash->build($f(['period_id' => (string) JUN, 'zone_id' => '3']), user(BQL,
 check($G, 'lọc khu KHU-CC: điện 150, nước 12; chi phí chỉ của 2 căn khu', $d['consumption']['dien']['current_value'] === '150.00' && $d['consumption']['nuoc']['current_value'] === '12.00'
     && $d['cost']['total_arising'] === '1039066.00' && (int) $d['cost']['charges'] === 2);
 $d = $dash->build($f(['period_id' => 'abc', 'building_id' => '999', 'zone_id' => '999', 'utility_type' => 'gas']), user(BQL, 'bql'));
-check($G, 'filter không hợp lệ (kỳ "abc", tòa 999, khu 999, tiện ích "gas") → mặc định an toàn, không lỗi', $d['filters']['building_id'] === '1' && $d['filters']['zone_id'] === '' && $d['filters']['utility_type'] === 'dien');
+check($G, 'filter không hợp lệ (kỳ "abc", tòa 999, khu 999, tiện ích "gas") → mặc định an toàn, không lỗi', $d['filters']['building_id'] === '' /* Phase 1: tòa không hợp lệ → tất cả tòa nhà */ && $d['filters']['zone_id'] === '' && $d['filters']['utility_type'] === '' /* Phase 1: tiện ích không hợp lệ → tất cả tiện ích */);
 
 // =========================================================== FIXTURE kỳ 07/2024
 $readings = new MeterReadingService();
-$approval = new ReadingApprovalService();
+$approval = new SubmittingReadingApprovalService();
 actAs(BQL, 'bql');
-$m9 = (int) (new MeterService())->create(['apartment_id' => '3', 'meter_code' => 'CC2305-KD', 'utility_type' => 'dien', 'usage_type' => 'kinh_doanh', 'display_label' => 'KD', 'initial_reading' => '1000']);
+$m9 = (int) (testMeterService())->create(['apartment_id' => '3', 'meter_code' => 'CC2305-KD', 'utility_type' => 'dien', 'usage_type' => 'kinh_doanh', 'display_label' => 'KD', 'initial_reading' => '1000']);
 foreach ([1 => '1800', 2 => '232', 3 => '800', 4 => '160', 5 => '600', 6 => '74', 7 => '0', 8 => '0', $m9 => '1100'] as $meter => $csc) {
     actAs(KT, 'ky_thuat');
     $r = $readings->create(JUL, $meter, ['current_reading' => $csc, 'note' => '']);
@@ -167,8 +182,8 @@ check($G, 'chi phí kỳ mở: "tạm" (không chính thức), chỉ cộng bả
 check($G, 'top căn tiêu thụ điện: BT1 457 đứng đầu', ($d['top_consumers'][0]['apartment']['code'] ?? '') === 'BT1' && $d['top_consumers'][0]['value'] === 45700);
 actAs(KT, 'ky_thuat');
 $k = $dash->build($f(['period_id' => (string) JUL]), user(KT, 'ky_thuat'));
-check($G, 'Kỹ thuật: không có chi phí, baseline, khuyến nghị; cảnh báo chỉ phần của mình (1 thủ công)', !isset($k['cost']) && !isset($k['baseline']) && !isset($k['recommendations'])
-    && $k['alerts']['open'] === 1 && $k['consumption']['dien']['baseline_value'] === null);
+check($G, 'Kỹ thuật: không có chi phí, baseline, khuyến nghị; có số công tơ chưa ghi theo kỳ; cảnh báo chỉ phần của mình (1 thủ công)', !isset($k['cost']) && !isset($k['baseline']) && !isset($k['recommendations'])
+    && $k['unread_meters'] === 0 && $k['alerts']['open'] === 1 && $k['consumption']['dien']['baseline_value'] === null);
 actAs(KTO, 'ke_toan');
 $k = $dash->build($f(['period_id' => (string) JUL]), user(KTO, 'ke_toan'));
 check($G, 'Kế toán: có chi phí + cảnh báo (xem), không có baseline (FN-06 chỉ BQL) / khuyến nghị (NEED BA)', isset($k['cost']) && isset($k['alerts']) && !isset($k['baseline']) && !isset($k['recommendations']));

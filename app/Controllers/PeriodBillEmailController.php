@@ -53,7 +53,12 @@ class PeriodBillEmailController extends BaseController
     {
         $periodId = $this->routeId($id);
         (new \App\Repositories\BillingPeriodRepository())->find($periodId) ?? $this->notFound(); // kỳ không tồn tại -> 404 (không 500)
-        $r = (new PeriodBillEmailService())->retryFailed($periodId);
+        try {
+            $r = (new PeriodBillEmailService())->retryFailed($periodId);
+        } catch (ValidationException $e) {
+            Flash::error($e->getMessage());
+            $this->back($periodId);
+        }
         $r['retried'] === 0 ? Flash::info('Không có email lỗi cần gửi lại.')
             : Flash::success("Gửi lại {$r['retried']} email lỗi: {$r['sent']} thành công, {$r['failed']} vẫn lỗi.");
         $this->back($periodId);
@@ -61,6 +66,11 @@ class PeriodBillEmailController extends BaseController
 
     private function back(int $periodId): void
     {
-        $this->redirect(Request::postString('back') === 'period' ? "/periods/{$periodId}" : "/periods/{$periodId}/bill-emails");
+        $target = match (Request::postString('back')) {
+            'period' => "/periods/{$periodId}",
+            'billing' => "/periods/{$periodId}/billing",
+            default => "/periods/{$periodId}/bill-emails",
+        };
+        $this->redirect($target);
     }
 }

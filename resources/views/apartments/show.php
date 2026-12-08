@@ -5,6 +5,10 @@ require BASE_PATH . '/resources/views/partials/breadcrumb.php';
 $isActive = $apartment['status'] === 'hoat_dong';
 $canSeePhone = can('residents.view_phone');
 ?>
+<?php
+$detailBackHref = base_url('/apartments');
+require BASE_PATH . '/resources/views/partials/detail_back.php';
+?>
 <div class="page-head">
     <div>
         <h1 class="page-title"><?= t('menu.apartments') ?> <?= e($apartment['code']) ?></h1>
@@ -139,27 +143,3 @@ $canSeePhone = can('residents.view_phone');
 </div>
 <?php endif; ?>
 
-<?php if (can('vehicles.view')): ?>
-<div class="panel" id="vehicles">
-    <div class="panel__head">
-        <h2 class="panel__title"><?= t('ui.parked_vehicles') ?></h2>
-        <?php if ($isActive && can('vehicles.update')): ?>
-            <a class="action-edit btn btn--primary btn--sm" href="<?= e(base_url('/apartments/' . $apartment['id'] . '/vehicles/edit')) ?>"><?= t('ui.update_quantities') ?></a>
-        <?php endif; ?>
-    </div>
-    <div class="table-wrap">
-        <table class="data-table">
-            <thead><tr><th><?= t('ui.vehicle_type') ?></th><th class="num"><?= t('ui.quantity') ?></th></tr></thead>
-            <tbody>
-            <?php foreach (master_labels('vehicle_type') as $type => $label): ?>
-                <tr>
-                    <td><?= e($label) ?></td>
-                    <td class="num"><?= (int) ($apartment['vehicles'][$type]['quantity'] ?? 0) ?></td>
-                </tr>
-            <?php endforeach; ?>
-            </tbody>
-        </table>
-    </div>
-    <p class="form-hint"><?= t('ui.input_data_only_parking_fees_are') ?></p>
-</div>
-<?php endif; ?>

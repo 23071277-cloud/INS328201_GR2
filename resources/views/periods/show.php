@@ -1,49 +1,94 @@
 <?php
 /** @var array $period (kèm stats, pending, active_meters, imports, previous) @var array $chargeCounts @var array $returned @var ?array $blockers @var array $form */
 $breadcrumbs = [[t('crumbs.readings'), null], [t('page.periods'), '/periods'], [$period['period_code'], null]];
-require BASE_PATH . '/resources/views/partials/breadcrumb.php';
+require_once BASE_PATH . '/resources/views/partials/ui_icon.php';
+$readiness = $readiness ?? null;
 $stats = $period['stats'];
+$periodEditable = \App\Repositories\BillingPeriodRepository::acceptsReadings($period);
 $locked = $period['status'] === 'da_khoa';
+$unsupportedPeriod = !$periodEditable && !$locked;
+$historical = $period['status'] !== 'mo';
 $billEmail ??= null;
 $billZalo ??= null;
 $emailDone = $billEmail !== null && \App\Services\PeriodBillEmailService::isComplete($billEmail);
 // UI chi tiết kỳ: danh sách công tơ đang hoạt động (mặc định 5 dòng đầu) + trạng thái chỉ số của kỳ - chỉ hiển thị
 $activeMeters = $period['active_meters'] ?? [];
-$activeTotal = count($activeMeters);
-$previewRows = 5;
+$activeTotal = (int) ($period['meter_total'] ?? count($activeMeters));
+$meterStatusFilter = $period['meter_status_filter'] ?? 'all';
+$eligibility = $period['eligibility_evidence'] ?? ['verified' => true];
 $utilityShort = ['dien' => label_t('alerts.utility_label.dien', 'Điện'), 'nuoc' => label_t('alerts.utility_label.nuoc', 'Nước')];
 $readingState = static fn (array $m): array => $m['reading_id'] === null
-    ? [t('period_show.not_entered'), 'badge--warning']
-    : ($m['reading_status'] === 'da_xac_nhan' ? [config_label('readings.reading_status', 'da_xac_nhan'), 'badge--active'] : [config_label('readings.reading_status', 'nhap'), 'badge--muted']);
+    ? [t('period_v2.st_unread'), 'badge--warning']
+    : (($m['reading_state'] ?? '') === 'returned'
+        ? [t('period_v2.st_returned'), 'badge--danger']
+        : (($m['reading_state'] ?? '') === 'draft'
+            ? [t('period_v2.st_draft'), 'badge--muted']
+            : ($m['reading_status'] === 'da_xac_nhan' ? [t('period_v2.st_approved'), 'badge--active'] : [t('period_v2.st_pending'), 'badge--warning'])));
 $allConfirmed = $activeTotal > 0 && count(array_filter($activeMeters, static fn (array $m): bool => $m['reading_status'] === 'da_xac_nhan')) === $activeTotal;
 $icon = static fn (string $path): string => '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . $path . '</svg>';
+// Presentation-only metric configuration: counts originate solely from BillingPeriodService.
+$hvMeterTotal = $stats['active_meters'] === null ? null : (int) $stats['active_meters'];
+$hvMeterMetrics = [
+    ['title' => $historical ? t('period_v2.meters_in_period') : t('period_show.stat_active'), 'count' => $stats['active_meters'], 'icon' => 'gauge', 'tone' => 'primary', 'total' => true],
+    ['title' => t('period_show.stat_pending'), 'count' => $stats['pending'], 'icon' => 'clock', 'tone' => 'pending'],
+    ['title' => t('period_v2.st_draft'), 'count' => (int) ($stats['unsubmitted'] ?? 0), 'icon' => 'file', 'tone' => 'draft'],
+    ['title' => t('period_v2.st_pending'), 'count' => (int) $stats['draft'], 'icon' => 'clipboard', 'tone' => 'review'],
+    ['title' => t('period_v2.st_returned'), 'count' => (int) ($stats['returned'] ?? 0), 'icon' => 'upload', 'tone' => 'returned'],
+    ['title' => t('period_show.stat_confirmed'), 'count' => $stats['confirmed'], 'icon' => 'file-check', 'tone' => 'confirmed'],
+];
 ?>
-<div class="page-head">
-    <div>
+<link rel="stylesheet" href="<?= e(asset('css/hybrid-v2-period-detail.css')) ?>">
+<div class="hv-period-page">
+<?php require BASE_PATH . '/resources/views/partials/breadcrumb.php'; ?>
+<?php
+$detailBackHref = base_url('/periods');
+require BASE_PATH . '/resources/views/partials/detail_back.php';
+?>
+<section class="page-head hv-period-hero">
+    <div class="hv-period-hero__identity">
+        <span class="hv-period-hero__icon" aria-hidden="true"><?= dss_ui_icon('calendar') ?></span>
+        <div class="hv-period-hero__copy">
         <h1 class="page-title"><?= e(t('period_show.heading', ['code' => $period['period_code']])) ?></h1>
-        <p class="page-subtitle"><?= period_badge($period['status']) ?> <?= e(format_date($period['start_date'])) ?> – <?= e(format_date($period['end_date'])) ?><?= $period['reading_due_date'] ? ' · ' . e(t('period_show.reading_due')) . ' ' . e(format_date($period['reading_due_date'])) : '' ?></p>
+        <div class="hv-period-hero__status"><?= period_badge($period['status']) ?></div>
+        <p class="page-subtitle"><?= e(format_date($period['start_date'])) ?> – <?= e(format_date($period['end_date'])) ?><?= $period['reading_due_date'] ? ' · ' . e(t('period_show.reading_due')) . ' ' . e(format_date($period['reading_due_date'])) : '' ?></p>
+        </div>
     </div>
     <div class="page-head__actions">
-        <?php if (!$locked && can('meter_readings.create')): ?>
+        <?php if (can('billing_periods.create')): ?>
+            <a class="btn btn--primary" href="<?= e(base_url('/periods/create')) ?>"><?= dss_ui_icon('calendar') ?><?= e(t('period_show.open_new_period')) ?></a>
+        <?php endif; ?>
+        <?php if ($periodEditable && can('meter_readings.create')): ?>
             <a class="btn btn--primary" href="<?= e(base_url('/periods/' . $period['id'] . '/readings/create')) ?>"><?= e(t('period_show.enter_readings')) ?></a>
         <?php endif; ?>
-        <?php if (!$locked && can('meter_readings.import')): ?>
+        <?php if ($periodEditable && can('meter_readings.import')): ?>
             <a class="btn btn--ghost" href="<?= e(base_url('/periods/' . $period['id'] . '/imports/create')) ?>"><?= e(t('ui.import_excel')) ?></a>
         <?php endif; ?>
-        <?php if (!$locked && can('meter_readings.approve')): ?>
-            <a class="btn btn--primary" href="<?= e(base_url('/periods/' . $period['id'] . '/approvals')) ?>"><?= e(t('period_show.approve_readings')) ?> (<?= $stats['draft'] ?>)</a>
+        <?php if ($periodEditable && can('meter_readings.approve')): ?>
+            <?php if (\App\Repositories\BillingPeriodRepository::acceptsReadings($period) && (int) $stats['draft'] > 0): ?>
+                <a class="btn btn--primary" href="<?= e(base_url('/periods/' . $period['id'] . '/approvals')) ?>"><?= dss_ui_icon('check') ?><?= e(t('period_show.approve_readings')) ?> (<?= (int) $stats['draft'] ?>)</a>
+            <?php elseif (\App\Repositories\BillingPeriodRepository::acceptsReadings($period)): ?>
+                <span class="btn btn--primary" aria-disabled="true" title="<?= e(t('period_show.no_drafts_to_approve')) ?>">
+                    <?= e(t('period_show.approve_readings')) ?> (0)
+                </span>
+                <span class="sr-only"><?= e(t('period_show.no_drafts_to_approve')) ?></span>
+            <?php else: ?>
+                <span class="btn btn--primary" aria-disabled="true" title="<?= e(t('period_show.approval_not_allowed')) ?>">
+                    <?= e(t('period_show.approve_readings')) ?> (<?= (int) $stats['draft'] ?>)
+                </span>
+                <span class="sr-only"><?= e(t('period_show.approval_not_allowed')) ?></span>
+            <?php endif; ?>
         <?php endif; ?>
         <?php if (can('meter_readings.view')): ?>
-            <a class="btn btn--ghost" href="<?= e(url_with('/readings', ['period_id' => $period['id']])) ?>"><?= e(t('period_show.lookup_readings')) ?></a>
+            <a class="btn btn--ghost" href="<?= e(url_with('/readings', ['period_id' => $period['id']])) ?>"><?= dss_ui_icon('search') ?><?= e(t('period_show.lookup_readings')) ?></a>
         <?php endif; ?>
         <?php if (can('billing.view')): ?>
-            <?php if ($locked): ?>
+            <?php if (!$periodEditable): ?>
                 <?php /* Kỳ đã khoá: không tính lại phí - nút hiển thị rõ là không khả dụng; xem bản tính ở khối "Tính phí & chốt kỳ" bên dưới */ ?>
                 <span class="btn btn--ghost" role="link" aria-disabled="true" tabindex="0" data-billing-disabled
                       title="<?= e(t('period_show.billing_locked_hint')) ?>" aria-describedby="billingDisabledHint"><?= e(t('period_show.billing_button')) ?></span>
                 <span id="billingDisabledHint" class="sr-only"><?= e(t('period_show.billing_locked_hint')) ?></span>
             <?php else: ?>
-                <a class="btn btn--ghost" href="<?= e(base_url('/periods/' . $period['id'] . '/billing')) ?>"><?= e(t('period_show.billing_button')) ?></a>
+                <a class="btn btn--ghost" href="<?= e(base_url('/periods/' . $period['id'] . '/billing')) ?>"><?= dss_ui_icon('calculator') ?><?= e(t('period_show.billing_button')) ?></a>
             <?php endif; ?>
         <?php endif; ?>
         <?php if ($billEmail !== null): ?>
@@ -84,16 +129,16 @@ $icon = static fn (string $path): string => '<svg viewBox="0 0 24 24" width="22"
             <?php endif; ?>
         <?php endif; ?>
         <?php if (!$locked && can('billing_periods.lock')): ?>
-            <button type="button" class="btn btn--danger" data-open-modal="lockModal"><?= e(t('common.actions.lock_period')) ?></button>
+            <button type="button" class="btn btn--danger" data-open-modal="lockModal"><?= dss_ui_icon('alert-triangle') ?><?= e(t('common.actions.lock_period')) ?></button>
         <?php endif; ?>
         <?php if ($locked && can('billing_periods.reopen')): ?>
             <button type="button" class="btn btn--danger" data-open-modal="reopenModal"><?= e(t('common.actions.reopen_period')) ?></button>
         <?php endif; ?>
     </div>
-</div>
+</section>
 
 <?php if ($locked): ?>
-    <div class="notice-box" style="margin-bottom:16px"><?= e(t('period_show.locked')) ?><?= $period['locked_at'] ? ' ' . e(t('period_show.at')) . ' ' . e($period['locked_at']) : '' ?> — <?= e(t('period_show.locked_notice')) ?></div>
+    <div class="notice-box" style="margin-bottom:16px"><?= e(t('period_show.locked')) ?><?= $period['locked_at'] ? ' ' . e(t('period_show.at')) . ' ' . e($period['locked_at']) : '' ?></div>
     <?php if ($billEmail !== null): ?>
         <div class="notice-box" style="margin-bottom:16px" data-bill-email-status>
             <?= e(t('period_show.gmail_summary')) ?>
@@ -101,9 +146,9 @@ $icon = static fn (string $path): string => '<svg viewBox="0 0 24 24" width="22"
             <strong data-count="failed"><?= (int) $billEmail['failed'] ?></strong> <?= e(label_t('email.status.failed', 'Lỗi')) ?> ·
             <strong data-count="missing"><?= (int) $billEmail['missing'] ?></strong> <?= e(t('period_show.missing_email')) ?> ·
             <strong data-count="pending"><?= (int) $billEmail['pending'] ?></strong> <?= e(t('period_show.not_sent')) ?>
-            <?= e(t('period_show.gmail_total', ['n' => (int) $billEmail['total']])) ?>
         </div>
     <?php endif; ?>
+    <?php if ($unsupportedPeriod): ?><div class="notice-box" style="margin-bottom:16px"><?= e(t('ui.period_status_does_not_allow_reading_approval')) ?></div><?php endif; ?>
 <?php elseif ($period['previous'] !== null && $period['previous']['status'] !== 'da_khoa'): ?>
     <div class="notice-box" style="margin-bottom:16px"><?= e(t('period_show.prev_unlocked', ['code' => $period['previous']['period_code']])) ?></div>
 <?php endif; ?>
@@ -111,99 +156,72 @@ $icon = static fn (string $path): string => '<svg viewBox="0 0 24 24" width="22"
     <div class="notice-box" style="margin-bottom:16px"><?= e(t('period_show.reopened')) ?><?= $period['reopened_at'] ? ' ' . e(t('period_show.at')) . ' ' . e($period['reopened_at']) : '' ?>. <?= e(t('period_show.reason')) ?> <?= e($period['reopen_reason'] ?? '') ?>. <?= e(t('period_show.reopened_notice')) ?></div>
 <?php endif; ?>
 
-<div class="card-grid">
-    <div class="stat-card stat-card--icon">
-        <span class="stat-card__icon stat-card__icon--primary"><?= $icon('<path d="M12 14l3.5-3.5"/><path d="M3.5 17a9 9 0 1 1 17 0"/><circle cx="12" cy="14" r="1.3"/>') ?></span>
-        <div><div class="stat-card__label"><?= e(t('period_show.stat_active')) ?></div><div class="stat-card__value"><?= $stats['active_meters'] ?></div></div>
-    </div>
-    <div class="stat-card stat-card--icon">
-        <span class="stat-card__icon stat-card__icon--warning"><?= $icon('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>') ?></span>
-        <div><div class="stat-card__label"><?= e(t('period_show.stat_pending')) ?></div><div class="stat-card__value"><?= $stats['pending'] ?></div></div>
-    </div>
-    <div class="stat-card stat-card--icon">
-        <span class="stat-card__icon stat-card__icon--neutral"><?= $icon('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>') ?></span>
-        <div><div class="stat-card__label"><?= e(t('period_show.stat_draft')) ?></div><div class="stat-card__value"><?= $stats['draft'] ?></div></div>
-    </div>
-    <div class="stat-card stat-card--icon">
-        <span class="stat-card__icon stat-card__icon--success"><?= $icon('<circle cx="12" cy="12" r="8.5"/><path d="M8.5 12.2l2.4 2.4 4.6-4.8"/>') ?></span>
-        <div><div class="stat-card__label"><?= e(t('period_show.stat_confirmed')) ?></div><div class="stat-card__value"><?= $stats['confirmed'] ?></div></div>
-    </div>
-</div>
+<section class="card-grid period-meter-stats hv-period-metrics" aria-label="<?= e(t('period_v2.metrics_aria')) ?>">
+    <?php foreach ($hvMeterMetrics as $metric):
+        $metricValue = $metric['count'];
+        $metricPercent = $hvMeterTotal !== null && $hvMeterTotal > 0 && $metricValue !== null
+            ? min(100, max(0, 100 * (int) $metricValue / $hvMeterTotal)) : null;
+    ?>
+        <article class="hv-period-metric hv-period-metric--<?= e($metric['tone']) ?>">
+            <span class="hv-period-metric__icon" aria-hidden="true"><?= dss_ui_icon($metric['icon']) ?></span>
+            <div class="hv-period-metric__body">
+                <h2><?= e($metric['title']) ?></h2>
+                <strong><?= $metricValue === null ? e(t('period_v2.unverified')) : (int) $metricValue ?></strong>
+                <div class="hv-period-metric__progress" role="img" aria-label="<?= e($metric['title']) ?>: <?= e($metricValue === null ? t('period_v2.unverified') : t('period_v2.n_of_total', ['n' => (int) $metricValue, 'total' => $hvMeterTotal ?? 0])) ?>">
+                    <span style="width:<?= $metricPercent === null ? '0' : e((string) round($metricPercent, 1)) ?>%"></span>
+                </div>
+            </div>
+            <?php if ($metricPercent !== null): ?><small><?= e((string) round($metricPercent)) ?>%</small><?php endif; ?>
+        </article>
+    <?php endforeach; ?>
+</section>
 
-<div class="panel" data-meter-list data-meter-list-preview="<?= $previewRows ?>">
+<section class="panel period-meter-panel hv-period-meter-panel">
     <div class="panel__head">
         <div>
-            <h2 class="panel__title"><?= e(t('period_show.active_list')) ?> (<?= $activeTotal ?>)</h2>
-            <p class="panel__subtitle"><?= e(t('period_show.active_list_hint')) ?></p>
+            <h2 class="panel__title"><span class="hv-period-meter-heading__icon" aria-hidden="true"><?= dss_ui_icon('meter') ?></span> <?= e(t('period_v2.meters_title')) ?> <span class="hv-period-meter-heading__count"><?= $activeTotal ?></span></h2>
+            <?php if ($historical && $eligibility['verified']): ?><p class="panel__subtitle"><?= e(t('period_v2.snapshot_verified', ['at' => $eligibility['captured_at'] ?? ''])) ?></p><?php endif; ?>
         </div>
-        <?php if ($activeTotal > $previewRows): ?>
-            <a class="btn btn--ghost btn--sm" href="<?= e(url_with('/readings', ['period_id' => $period['id']])) ?>" data-meter-list-toggle aria-expanded="false"
-               data-label-more="<?= e(t('period_show.show_all', ['n' => $activeTotal])) ?>" data-label-less="<?= e(t('period_show.collapse')) ?>"><?= e(t('period_show.show_all', ['n' => $activeTotal])) ?></a>
-        <?php endif; ?>
+        <form method="get" class="period-meter-filter">
+            <label for="meter_status"><?= e(t('period_v2.status')) ?></label>
+            <select id="meter_status" name="meter_status" onchange="this.form.submit()">
+                <option value="all"<?= $meterStatusFilter === 'all' ? ' selected' : '' ?>><?= e(t('period_v2.all')) ?></option>
+                <option value="missing"<?= $meterStatusFilter === 'missing' ? ' selected' : '' ?>><?= e(t('period_v2.f_missing')) ?></option>
+                <option value="draft"<?= $meterStatusFilter === 'draft' ? ' selected' : '' ?>><?= e(t('period_v2.st_draft')) ?></option>
+                <option value="pending"<?= $meterStatusFilter === 'pending' ? ' selected' : '' ?>><?= e(t('period_v2.st_pending')) ?></option>
+                <option value="returned"<?= $meterStatusFilter === 'returned' ? ' selected' : '' ?>><?= e(t('period_v2.st_returned')) ?></option>
+                <option value="confirmed"<?= $meterStatusFilter === 'confirmed' ? ' selected' : '' ?>><?= e(t('period_v2.f_confirmed')) ?></option>
+            </select>
+            <noscript><button class="btn btn--ghost btn--sm" type="submit"><?= e(t('period_v2.filter')) ?></button></noscript>
+        </form>
     </div>
+    <?php if (!$eligibility['verified']): ?><div class="notice-box"><?= e(isset($eligibility['reason']) ? message_t($eligibility['reason']) : t('period_v2.unverified_set')) ?></div><?php endif; ?>
     <?php if ($activeMeters === []): ?>
         <div class="empty-state"><p><?= e(t('period_show.no_active')) ?></p></div>
     <?php else: ?>
         <div class="table-wrap">
             <table class="data-table">
-                <thead><tr><th class="num"><?= e(t('common.fields.no')) ?></th><th><?= e(t('common.fields.meter_code')) ?></th><th><?= e(t('common.fields.apartment')) ?></th><th><?= e(t('common.fields.type')) ?></th><th><?= e(t('period_show.reading_status_col')) ?></th><th><?= e(t('common.fields.note')) ?></th></tr></thead>
+                <thead><tr><th class="num"><?= e(t('common.fields.no')) ?></th><th><?= e(t('common.fields.meter_code')) ?></th><th><?= e(t('period_v2.th_location')) ?></th><th><?= e(t('period_v2.th_utility_usage')) ?></th><th><?= e(t('period_show.reading_status_col')) ?></th><th><?= e(t('common.fields.note')) ?></th><th class="actions"><?= e(t('period_v2.th_actions')) ?></th></tr></thead>
                 <tbody>
                 <?php foreach ($activeMeters as $i => $m): [$stateLabel, $stateClass] = $readingState($m); ?>
-                    <tr data-meter-row<?= $i >= $previewRows ? ' hidden' : '' ?>>
+                    <tr class="hv-period-meter-row">
                         <td class="num"><?= $i + 1 ?></td>
-                        <td><?= e($m['meter_code']) ?></td>
-                        <td><?= e($m['building_code'] . ' / ' . $m['apartment_code']) ?></td>
-                        <td><?= e($utilityShort[$m['utility_type']] ?? (string) $m['utility_type']) ?></td>
+                        <td><strong><?= e($m['meter_code']) ?></strong><?php if (($m['display_label'] ?? '') !== ''): ?><small><?= e($m['display_label']) ?></small><?php endif; ?></td>
+                        <td><strong><?= e($m['building_code'] . ' / ' . $m['apartment_code']) ?></strong><small><?= e($m['zone_code'] ?? '—') ?></small></td>
+                        <td><span class="hv-period-utility hv-period-utility--<?= e($m['utility_type']) ?>"><?= dss_ui_icon($m['utility_type'] === 'nuoc' ? 'droplet' : 'bolt') ?> <?= e($utilityShort[$m['utility_type']] ?? (string) $m['utility_type']) ?></span><small><?= e(label_of('usage_type', $m['usage_type'])) ?></small></td>
                         <td><span class="badge <?= $stateClass ?>"><?= e($stateLabel) ?></span></td>
                         <td><?= e(($m['reading_note'] ?? '') !== '' ? $m['reading_note'] : '—') ?></td>
+                        <td class="actions"><?php if ($m['reading_id'] !== null): ?><a href="<?= e(base_url('/readings/' . $m['reading_id'])) ?>"><?= e(t('period_v2.details')) ?></a><?php elseif ($periodEditable && can('meter_readings.create')): ?><a href="<?= e(url_with('/periods/' . $period['id'] . '/readings/create', ['meter_id' => $m['id']])) ?>"><?= e(t('period_show.enter')) ?></a><?php endif; ?></td>
                     </tr>
                 <?php endforeach; ?>
                 </tbody>
             </table>
         </div>
-        <p class="table-note" data-meter-list-summary>
-            <?= e(t('period_show.showing')) ?> <span data-meter-list-shown><?= min($previewRows, $activeTotal) ?></span>/<?= $activeTotal ?> <?= e(t('period_show.meters_unit')) ?>.
-            <?php if ($allConfirmed): ?><?= e(t('period_show.all_confirmed', ['n' => $activeTotal])) ?><?php endif; ?>
-        </p>
+        <p class="table-note hv-period-meter-note"><?= e(t('period_v2.showing', ['n' => count($activeMeters), 'total' => $activeTotal])) ?></p>
     <?php endif; ?>
-</div>
+</section>
 
-<div class="panel">
-    <div class="panel__head">
-        <div>
-            <h2 class="panel__title"><?= e(t('period_show.pending_list')) ?> (<?= count($period['pending']) ?>)</h2>
-            <p class="panel__subtitle"><?= e(t('period_show.pending_hint')) ?></p>
-        </div>
-    </div>
-    <?php if ($period['pending'] === []): ?>
-        <div class="empty-state">
-            <span class="empty-state__icon empty-state__icon--success"><?= $icon('<circle cx="12" cy="12" r="8.5"/><path d="M8.5 12.2l2.4 2.4 4.6-4.8"/>') ?></span>
-            <p><strong><?= e(t('period_show.no_pending')) ?></strong></p>
-            <p><?= e(t('period_show.all_have_readings', ['code' => $period['period_code']])) ?></p>
-        </div>
-    <?php else: ?>
-        <div class="table-wrap">
-            <table class="data-table">
-                <thead><tr><th><?= e(t('common.fields.apartment')) ?></th><th>Khu</th><th><?= e(t('common.fields.meter_code')) ?></th><th><?= e(t('common.fields.utility')) ?></th><th><?= e(t('common.fields.usage_type')) ?></th><th><?= e(t('common.fields.tag')) ?></th><th class="actions"></th></tr></thead>
-                <tbody>
-                <?php foreach ($period['pending'] as $m): ?>
-                    <tr>
-                        <td><?= e($m['building_code'] . ' / ' . $m['apartment_code']) ?></td>
-                        <td><?= e($m['zone_code'] ?? '—') ?></td>
-                        <td><?= e($m['meter_code']) ?></td>
-                        <td><?= e(label_of('utility_type', $m['utility_type'])) ?></td>
-                        <td><?= e(label_of('usage_type', $m['usage_type'])) ?></td>
-                        <td><?= e($m['display_label'] ?? '—') ?></td>
-                        <td class="actions"><?php if (!$locked && can('meter_readings.create')): ?><a href="<?= e(url_with('/periods/' . $period['id'] . '/readings/create', ['meter_id' => $m['id']])) ?>"><?= e(t('period_show.enter')) ?></a><?php endif; ?></td>
-                    </tr>
-                <?php endforeach; ?>
-                </tbody>
-            </table>
-        </div>
-    <?php endif; ?>
-</div>
-
-<div class="panel">
+<div class="panel hv-period-support-panel">
     <div class="panel__head">
         <div>
             <h2 class="panel__title"><?= e(t('period_show.imports')) ?> (<?= count($period['imports']) ?>)</h2>
@@ -236,7 +254,7 @@ $icon = static fn (string $path): string => '<svg viewBox="0 0 24 24" width="22"
     <?php endif; ?>
 </div>
 
-<div class="panel">
+<div class="panel hv-period-support-panel">
     <div class="panel__head">
         <h2 class="panel__title"><?= e(t('period_show.billing_panel')) ?></h2>
         <?php if ($locked && can('billing.view')): ?>
@@ -255,6 +273,17 @@ $icon = static fn (string $path): string => '<svg viewBox="0 0 24 24" width="22"
         </ul>
     <?php endif; ?>
     <?php if ($blockers !== null): ?>
+        <h3 class="section-title"><?= e(t('period_v2.checklist')) ?></h3>
+        <?php if (!empty($readiness['checks'])): ?>
+            <ul class="closing-checklist">
+                <?php foreach ($readiness['checks'] as $check): ?>
+                    <li class="<?= $check['ready'] ? 'is-ready' : 'is-blocked' ?>">
+                        <strong><?= e($check['ready'] ? t('period_v2.ok') : t('period_v2.not_ok')) ?> — <?= e(message_t($check['label'])) ?></strong>
+                        <span><?= e(message_sentences_t($check['detail'])) ?></span>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
+        <?php endif; ?>
         <?php if ($blockers === []): ?>
             <p class="form-hint"><?= e(t('period_show.lockable')) ?></p>
         <?php else: ?>
@@ -264,7 +293,7 @@ $icon = static fn (string $path): string => '<svg viewBox="0 0 24 24" width="22"
     <?php endif; ?>
 </div>
 
-<?php if (!$locked && can('billing_periods.lock')): ?>
+<?php if ($periodEditable && can('billing_periods.lock')): ?>
 <div class="modal" id="lockModal" role="dialog" aria-modal="true" aria-labelledby="lockModalTitle" hidden>
     <div class="modal__backdrop" data-modal-close></div>
     <div class="modal__dialog">
@@ -278,7 +307,7 @@ $icon = static fn (string $path): string => '<svg viewBox="0 0 24 24" width="22"
             <p class="form-hint"><?= t('period_show.lock_hint_html') ?></p>
             <div class="modal__actions">
                 <button type="button" class="btn btn--secondary" data-modal-close><?= e(t('common.cancel')) ?></button>
-                <button type="submit" class="btn btn--danger"><?= e(t('common.actions.lock_period')) ?></button>
+                <button type="submit" class="btn btn--danger" <?= !empty($blockers) ? 'disabled title="' . e(t('period_v2.lock_hint')) . '"' : '' ?>><?= e(t('common.actions.lock_period')) ?></button>
             </div>
         </form>
     </div>
@@ -316,3 +345,4 @@ $icon = static fn (string $path): string => '<svg viewBox="0 0 24 24" width="22"
     </div>
 </div>
 <?php endif; ?>
+</div><!-- /.hv-period-page -->

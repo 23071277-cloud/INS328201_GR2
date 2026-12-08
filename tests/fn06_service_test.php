@@ -16,6 +16,7 @@ if ($testDb === '' || $testDb === 'energy_dss') {
 }
 
 require dirname(__DIR__) . '/bootstrap.php';
+require_once __DIR__ . '/support/reading_workflow.php'; // Phase 1: meter registration date + technician submit step
 $_ENV['DB_DATABASE'] = $testDb;
 restore_error_handler();
 restore_exception_handler();
@@ -115,7 +116,7 @@ function race(string $db, array $jobs): array
 }
 
 $readings = new MeterReadingService();
-$approval = new ReadingApprovalService();
+$approval = new SubmittingReadingApprovalService();
 $baselines = new BaselineService();
 $comparison = new ConsumptionComparisonService();
 $targets = new ConsumptionTargetService();
@@ -151,6 +152,7 @@ foreach ([[$mar, '1300', '210'], [$apr, '1620', '222'], [$may, '1900', '236']] a
     enter($pid, 2, $w);  // BT1 nước: 10, 12, 14
 }
 $pdo->exec("UPDATE billing_periods SET status = 'da_khoa', locked_at = NOW() WHERE id IN ({$mar}, {$apr}, {$may})");
+captureLockedPeriodSnapshots((int) $mar, (int) $apr, (int) $may); // Phase 1: ảnh chụp công tơ như khi khóa kỳ thật
 
 // =========================================================== BASELINE (FN-06.01)
 $G = 'BASELINE';
@@ -220,7 +222,7 @@ expectError($G, 'trùng (phạm vi, tiện ích, ngày hiệu lực) với basel
 // =========================================================== COMPARISON (FN-06.02) trên kỳ 07/2024
 $G = 'COMPARISON';
 actAs(BQL, 'bql');
-$m9 = (int) (new MeterService())->create(['apartment_id' => '3', 'meter_code' => 'CC2305-KD', 'utility_type' => 'dien', 'usage_type' => 'kinh_doanh', 'display_label' => 'KD', 'initial_reading' => '1000']);
+$m9 = (int) (testMeterService())->create(['apartment_id' => '3', 'meter_code' => 'CC2305-KD', 'utility_type' => 'dien', 'usage_type' => 'kinh_doanh', 'display_label' => 'KD', 'initial_reading' => '1000']);
 $jul = [];
 foreach ([1 => '1686', 2 => '232', 3 => '800', 4 => '160', 5 => '600', 6 => '74', 7 => '5', 8 => '0'] as $meter => $csc) {
     $jul[$meter] = enter(JUL, $meter, $csc, false);
@@ -320,6 +322,7 @@ expectError($G, 'dùng lại token cũ sau khi đã sửa', '_', fn () => $targe
 // =========================================================== VERSION / LỊCH SỬ KỲ KHÓA (R6, R9)
 $G = 'HISTORY';
 $pdo->exec("UPDATE billing_periods SET status = 'da_khoa', locked_at = NOW() WHERE id = " . JUL); // fixture: khoá 07/2024
+captureLockedPeriodSnapshots(JUL); // Phase 1
 $before = [cmp('apartment', 1, 'dien', JUL), cmp('zone', 3, 'dien', JUL), cmp('building', 1, 'dien', JUL)];
 check($G, 'phiên bản đã dùng cho kỳ khóa: không sửa / ngừng được', $baselines->editBlockReason($baselines->find((int) $bZone)) !== null);
 expectError($G, '… update bị từ chối', 'effective_date', fn () => $baselines->update((int) $bZone, ['method' => 'nhap_tay', 'manual_value' => '1', 'effective_date' => $jul1, 'version_token' => $baselines->find((int) $bZone)['version_token']]), 'kỳ đã khóa');
@@ -340,7 +343,7 @@ expectError($G, 'ngừng lần 2 → lỗi', '_', fn () => $baselines->deactivat
 check($G, 'audit UPDATE_BASELINE / DEACTIVATE_BASELINE', auditCount($pdo, 'UPDATE_BASELINE') === 1 && auditCount($pdo, 'DEACTIVATE_BASELINE') === 1);
 // mở lại kỳ nguồn + sửa chỉ số -> baseline không tự đổi, chi tiết báo nguồn đã đổi
 $pdo->exec("UPDATE billing_periods SET status = 'mo_lai' WHERE id = " . JUN);
-actAs(KT, 'ky_thuat');
+actAs(BQL, 'bql'); // Phase 1: chỉ BQL được điều chỉnh chỉ số đã duyệt
 $readings->update(1, ['current_reading' => '1350', 'note' => 'mở lại sửa', 'version_token' => MeterReadingService::versionToken($readings->find(1))]);
 $d = $baselines->detail(1);
 check($G, 'mở lại kỳ nguồn + sửa chỉ số: baseline #1 giữ 343 (không tự đổi), chi tiết báo "nguồn đã thay đổi" (NEED BA)', $d['value_cents'] === 34300 && $d['source_changed'] === true);

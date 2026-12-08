@@ -1,9 +1,8 @@
 <?php
 /** @var array $filters @var array $periods @var array $result */
-$breadcrumbs = [[t('crumbs.baseline_targets'), null], [t('lit.targets'), '/targets'], [t('lit.attainment_tracking'), null]];
-require BASE_PATH . '/resources/views/partials/breadcrumb.php';
 $units = config('pricing.utility_unit');
 ?>
+<div class="target-tracking-page">
 <div class="page-head">
     <div>
         <h1 class="page-title"><?= t('ui.target_attainment_tracking') ?></h1>
@@ -36,23 +35,24 @@ $units = config('pricing.utility_unit');
     <?php if ($result['rows'] === []): ?>
         <div class="empty-state"><p><?= t('ui.no_targets_for_this_period_yet') ?></p></div>
     <?php else: ?>
-        <div class="table-wrap">
-            <table class="data-table">
-                <thead><tr><th><?= e(t('common.fields.scope')) ?></th><th><?= e(t('common.fields.utility')) ?></th><th class="num"><?= e(t('common.fields.target')) ?></th><th class="num"><?= e(t('common.fields.actual')) ?></th><th class="num"><?= e(t('common.fields.difference')) ?></th><th class="num"><?= t('ui.completion') ?></th><th><?= e(t('common.fields.result')) ?></th></tr></thead>
+        <div class="table-wrap target-tracking-table-wrap">
+            <table class="data-table target-tracking-table">
+                <thead><tr><th class="target-tracking-scope"><?= e(t('common.fields.scope')) ?></th><th><?= e(t('common.fields.utility')) ?></th><th class="num"><?= e(t('common.fields.target')) ?></th><th class="num"><?= e(t('common.fields.actual')) ?></th><th class="num"><?= e(t('common.fields.difference')) ?></th><th class="num"><?= t('ui.completion') ?></th><th class="target-tracking-result"><?= e(t('common.fields.result')) ?></th></tr></thead>
                 <tbody>
                 <?php foreach ($result['rows'] as $t): $k = $t['tracking']; ?>
                     <tr>
-                        <td><?= e(config_labels('analytics.scope_type')[$t['scope_type']]) ?>: <?= e($t['scope_label']) ?></td>
+                        <td class="target-tracking-scope"><?= e(config_labels('analytics.scope_type')[$t['scope_type']]) ?>: <?= e($t['scope_label']) ?></td>
                         <td><?= e(label_of('utility_type', $t['utility_type'])) ?></td>
                         <td class="num"><?= e(format_decimal($k['target_value'])) ?> <?= e($units[$t['utility_type']]) ?></td>
                         <td class="num"><?= $k['actual_value'] === null ? '—' : e(format_decimal($k['actual_value'])) ?></td>
                         <td class="num"><?= $k['variance'] === null ? '—' : e(format_decimal($k['variance'])) ?></td>
                         <td class="num"><?= e($k['actual_value'] === null ? '—' : ($k['achievement_percentage'] === null ? t('lit.n_a_target_0') : format_decimal($k['achievement_percentage']) . '%')) ?></td>
-                        <td><?= target_badge($k['target_status']) ?><?= $k['target_status'] === 'chua_du_du_lieu' ? '<div class="form-hint">' . e(config_labels('analytics.data_status')[$k['data_status']] ?? '') . '</div>' : '' ?></td>
+                        <td class="target-tracking-result"><?= target_badge($k['target_status']) ?><?= $k['target_status'] === 'chua_du_du_lieu' ? '<div class="form-hint">' . e(config_labels('analytics.data_status')[$k['data_status']] ?? '') . '</div>' : '' ?></td>
                     </tr>
                 <?php endforeach; ?>
                 </tbody>
             </table>
         </div>
     <?php endif; ?>
+</div>
 </div>

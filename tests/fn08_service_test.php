@@ -15,6 +15,7 @@ if ($testDb === '' || $testDb === 'energy_dss') {
 }
 
 require dirname(__DIR__) . '/bootstrap.php';
+require_once __DIR__ . '/support/reading_workflow.php'; // Phase 1: meter registration date + technician submit step
 $_ENV['DB_DATABASE'] = $testDb;
 restore_error_handler();
 restore_exception_handler();
@@ -127,7 +128,7 @@ $recs = new RecommendationService();
 
 // =========================================================== FIXTURE: chỉ số 07/2024 đã duyệt + cảnh báo FN-07
 $readings = new MeterReadingService();
-$approval = new ReadingApprovalService();
+$approval = new SubmittingReadingApprovalService();
 foreach ([1 => '1800', 2 => '232', 3 => '800', 4 => '160', 5 => '600', 6 => '74', 7 => '0', 8 => '0'] as $meter => $csc) {
     actAs(KT, 'ky_thuat');
     $r = $readings->create(JUL, $meter, ['current_reading' => $csc, 'note' => '']);

@@ -4,6 +4,10 @@ $breadcrumbs = [[t('crumbs.baseline_targets'), null], [t('crumbs.baseline'), '/b
 require BASE_PATH . '/resources/views/partials/breadcrumb.php';
 $unit = config('pricing.utility_unit')[$b['utility_type']];
 ?>
+<?php
+$detailBackHref = base_url('/baselines');
+require BASE_PATH . '/resources/views/partials/detail_back.php';
+?>
 <div class="page-head">
     <div>
         <h1 class="page-title">Baseline #<?= (int) $b['id'] ?> — <?= e($b['scope_label']) ?></h1>
